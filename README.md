@@ -63,7 +63,23 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 - Failed sign-ins are rate limited: 10 per email or 20 per client address in 15 minutes. The limiter is in memory, so it applies per API process.
 - Settings: set `COOKIE_SECURE=true` when serving over HTTPS. Set `TRUST_PROXY_HEADERS=true` only when the API sits behind a proxy that sets `X-Real-IP` (the Docker Compose nginx does).
 - Account events are stored in `login_events`. Deleting an account deletes its events too.
-- Accounts and watchlists use the new `users`, `auth_sessions`, `login_events` and `user_watchlist_items` tables, created automatically on startup. The old shared `watchlist_items` table is no longer used and is not migrated.
+- Accounts and watchlists use the new `users`, `auth_sessions`, `login_events` and `user_watchlist_items` tables, created automatically on startup (or on the first request). The old shared `watchlist_items` table is no longer used and is not migrated.
+
+## Deploy to Vercel
+
+The repo is ready to import into Vercel as-is: the Vite frontend is built to static files, and the FastAPI backend runs as a single Python function (`api/index.py`) that `vercel.json` routes every `/api/*` request to. Both are served from the same domain, so no CORS setup is needed.
+
+1. **Import the repo** at vercel.com → Add New → Project, and pick this GitHub repository. The settings in `vercel.json` are picked up automatically; don't override the build command or output directory.
+2. **Add a Postgres database.** In the project, open Storage → Create → **Neon** (Postgres) and connect it to the project. This sets `DATABASE_URL` (or `POSTGRES_URL`) for you. Any hosted Postgres works; set `DATABASE_URL` to its connection string yourself. Plain `postgres://…?sslmode=require` URLs are fine.
+3. **Deploy.** The tables are created on the first request.
+4. **Create your admin account** from your own machine, pointed at the same database (copy the connection string from the Neon dashboard):
+
+   ```bash
+   pip install -r requirements.txt
+   DATABASE_URL="postgres://…" python -m backend.manage create-admin you@example.com --name "Your name"
+   ```
+
+On Vercel the API automatically sends the session cookie only over HTTPS (`COOKIE_SECURE`), trusts Vercel's `X-Real-IP` header for rate limiting (`TRUST_PROXY_HEADERS`), and opens a fresh database connection per request. Redis isn't needed there; set `REDIS_URL` only if you want the health check to include it. Because functions run as separate short-lived instances, the sign-in rate limit is enforced per instance, which is weaker than on a single server.
 
 ## Stack
 

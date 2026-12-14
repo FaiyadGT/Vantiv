@@ -1,15 +1,25 @@
+import os
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Vercel sets VERCEL=1 in every deployment. There the site is always HTTPS and Vercel's edge
+# sets X-Real-IP itself (clients can't spoof it), so both of those defaults flip on.
+ON_VERCEL = bool(os.getenv("VERCEL"))
+
 class Settings(BaseSettings):
-    database_url: str = "postgresql+asyncpg://vantiv:vantiv@localhost:5432/vantiv"
-    redis_url: str = "redis://localhost:6379/0"
+    # Vercel's Neon/Postgres integration provides DATABASE_URL or POSTGRES_URL; either works.
+    database_url: str = Field("postgresql+asyncpg://vantiv:vantiv@localhost:5432/vantiv", validation_alias=AliasChoices("DATABASE_URL", "POSTGRES_URL"))
+    # Optional. Only the health check uses it; leave empty to skip.
+    redis_url: str = ""
     cors_origins: str = "http://localhost:5173"
     # How long a sign-in lasts before the user must sign in again.
     session_days: int = 30
     # Set to true when the site is served over HTTPS so the session cookie is never sent in clear text.
-    cookie_secure: bool = False
+    cookie_secure: bool = ON_VERCEL
     # Trust the X-Real-IP header for rate limiting. Enable only when the API is reached through a proxy that sets it.
-    trust_proxy_headers: bool = False
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    trust_proxy_headers: bool = ON_VERCEL
+    # Serverless: open a fresh database connection per request instead of keeping a pool.
+    serverless: bool = ON_VERCEL
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
 settings = Settings()

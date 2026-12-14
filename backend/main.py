@@ -8,14 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.admin import router as admin_router
 from backend.auth import current_user, router as auth_router
 from backend.config import settings
-from backend.database import Base, engine, get_session
+from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
 from backend.schemas import WatchlistCreate, WatchlistRead
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    try:
+        await ensure_schema()
+    except Exception:
+        pass  # Database not reachable yet; the first request will try again.
     yield
     await engine.dispose()
 
@@ -33,14 +35,15 @@ async def health():
         services['database'] = 'ok'
     except Exception:
         services['database'] = 'unavailable'
-    redis = Redis.from_url(settings.redis_url, socket_connect_timeout=1)
-    try:
-        await redis.ping()
-        services['redis'] = 'ok'
-    except Exception:
-        services['redis'] = 'unavailable'
-    finally:
-        await redis.aclose()
+    if settings.redis_url:
+        redis = Redis.from_url(settings.redis_url, socket_connect_timeout=1)
+        try:
+            await redis.ping()
+            services['redis'] = 'ok'
+        except Exception:
+            services['redis'] = 'unavailable'
+        finally:
+            await redis.aclose()
     return {'status': 'ok' if all(value == 'ok' for value in services.values()) else 'degraded', 'services': services}
 
 @app.get('/api/watchlist', response_model=list[WatchlistRead])
