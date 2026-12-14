@@ -110,6 +110,8 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         await db.commit()
         raise HTTPException(status.HTTP_403_FORBIDDEN, 'This account has been disabled. Contact an administrator.')
     login_limiter_account.reset(payload.email)
+    if not user.is_admin and user.email in {e.strip().lower() for e in settings.admin_emails.split(',') if e.strip()}:
+        user.is_admin = True  # promoted from ADMIN_EMAILS after a correct password
     record(db, request, 'login', user.email, user=user)
     await _start_session(db, user, response)
     return user

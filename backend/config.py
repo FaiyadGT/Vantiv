@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = ON_VERCEL
     # Serverless: open a fresh database connection per request instead of keeping a pool.
     serverless: bool = ON_VERCEL
+    # Comma-separated emails that are made admins the next time they sign in with their password.
+    # For hosts where you can't run the create-admin command against the database (e.g. Vercel).
+    # Accounts are never created from this list; register the account first, then sign in.
+    admin_emails: str = ""
     # Market data. MARKET_PROVIDER is auto, yahoo, twelvedata or tiingo; auto tries Yahoo first,
     # then any provider with a key. People can still pick a source in Settings.
     market_provider: str = "auto"

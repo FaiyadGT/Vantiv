@@ -88,6 +88,8 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
   python -m backend.manage list-admins
   ```
 
+  On Vercel, where the database password can't be downloaded, use `ADMIN_EMAILS` instead: register the account on the site, add its email to `ADMIN_EMAILS` (comma-separated) in the project's environment variables, redeploy, and sign in. The account becomes an admin on that sign-in. The list never creates accounts, and a wrong password never promotes anyone; you can remove the variable once the admin exists.
+
   The command asks for a password (or reads `ADMIN_PASSWORD`). If the email already has an account, it is given admin access and keeps its password. After that, admins can promote other users from the dashboard.
 - The admin dashboard shows totals (users, sign-ups, sign-ins, failed sign-ins, active sessions), every user with their last sign-in, sessions and watchlist size, and a sign-in activity log with device and IP. Admins can sign a user out everywhere, disable or re-enable an account, and grant or remove admin access. Admins can't disable or demote themselves, and the last admin can't delete their own account.
 
@@ -108,6 +110,7 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 | `YAHOO_ENABLED` | `true` | Set to `false` to never call Yahoo Finance. |
 | `TWELVE_DATA_API_KEY` | empty | Enables Twelve Data. |
 | `TIINGO_API_KEY` | empty | Enables Tiingo. |
+| `ADMIN_EMAILS` | empty | Emails promoted to admin when they next sign in with their password. |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
 | `COOKIE_SECURE` | `false` (`true` on Vercel) | Only send the session cookie over HTTPS. |
 | `TRUST_PROXY_HEADERS` | `false` (`true` on Vercel) | Use `X-Real-IP` for rate limiting. |
