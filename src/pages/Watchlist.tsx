@@ -1,0 +1,81 @@
+import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, Plus, Search, X } from 'lucide-react'
+import { Sparkline } from '../components/Chart'
+import { fmtChange, fmtPct, fmtPrice, findInstrument, quote, series } from '../lib/market'
+import { navigate, type StorageMode, type WatchItem } from '../lib/hooks'
+
+type SortKey = 'symbol' | 'price' | 'change' | 'added'
+type Props = { items: WatchItem[]; mode: StorageMode; onOpenAdd: () => void; onRemove: (item: WatchItem) => void; onAddDefaults: () => void }
+
+export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: Props) {
+  const [filter, setFilter] = useState('')
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'added', dir: -1 })
+
+  const rows = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return items
+      .filter((item) => !q || item.symbol.toLowerCase().includes(q) || item.name.toLowerCase().includes(q))
+      .map((item) => {
+        const inst = findInstrument(item.symbol)
+        return { item, inst, day: inst ? quote(inst) : undefined, month: inst ? series(inst, '1M') : undefined }
+      })
+      .sort((a, b) => {
+        const value = (row: typeof a): string | number => {
+          if (sort.key === 'symbol') return row.item.symbol
+          if (sort.key === 'added') return row.item.addedAt
+          if (sort.key === 'price') return row.day?.last ?? -Infinity
+          return row.day?.pct ?? -Infinity
+        }
+        const va = value(a), vb = value(b)
+        return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir
+      })
+  }, [items, filter, sort])
+
+  const header = (key: SortKey, label: string, numeric = false) => {
+    const on = sort.key === key
+    return <th className={numeric ? 'num' : ''} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button className={`sort ${on ? 'on' : ''}`} onClick={() => setSort({ key, dir: on ? (sort.dir === 1 ? -1 : 1) : key === 'symbol' ? 1 : -1 })}>
+        {label}{on && (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+      </button>
+    </th>
+  }
+
+  const where = mode === 'api' ? 'Saved to your VANTIV database' : mode === 'local' ? 'Saved in this browser (API offline)' : 'Loading…'
+
+  return <div className="page">
+    <header className="page-head">
+      <div><h1>Watchlist</h1><p className="page-sub">{items.length} {items.length === 1 ? 'symbol' : 'symbols'}<span className="sep" />{where}</p></div>
+      <button className="btn btn-primary" onClick={onOpenAdd}><Plus size={15} /> Add symbol</button>
+    </header>
+
+    {items.length === 0 && mode !== 'loading'
+      ? <section className="card empty large">
+        <h2>Your watchlist is empty</h2>
+        <p>Add symbols you want to keep an eye on. Sample prices are available for common large-cap stocks and ETFs.</p>
+        <div className="row-gap"><button className="btn btn-primary" onClick={onOpenAdd}><Plus size={15} /> Add symbol</button><button className="btn" onClick={onAddDefaults}>Add a starter set</button></div>
+      </section>
+      : <section className="card flush">
+        <div className="toolbar">
+          <label className="input-icon"><Search size={15} /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by symbol or name" aria-label="Filter watchlist" /></label>
+        </div>
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr>{header('symbol', 'Symbol')}{header('price', 'Price', true)}{header('change', 'Today', true)}<th className="num hide-sm">1 month</th>{header('added', 'Added', true)}<th className="num"><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {rows.map(({ item, inst, day, month }) => <tr key={item.symbol}>
+                <td><button className="link-cell" disabled={!inst} onClick={() => navigate('overview', item.symbol)} title={inst ? 'Open chart' : 'No sample data for this symbol'}>
+                  <b>{item.symbol}</b><span className="muted">{item.name}</span></button></td>
+                <td className="num">{inst && day ? fmtPrice(inst, day.last) : <span className="muted">—</span>}</td>
+                <td className="num">{inst && day ? <span className={`delta ${day.up ? 'up' : 'down'}`}>{fmtChange(inst, day.change)} <span className="pct">{fmtPct(day.pct)}</span></span> : <span className="muted">—</span>}</td>
+                <td className="num hide-sm">{month ? <Sparkline points={month.points} width={80} height={24} /> : <span className="muted">—</span>}</td>
+                <td className="num muted">{new Date(item.addedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
+                <td className="num action"><button className="icon-btn" aria-label={`Remove ${item.symbol}`} title="Remove" onClick={() => onRemove(item)}><X size={15} /></button></td>
+              </tr>)}
+              {rows.length === 0 && <tr><td colSpan={6} className="muted center">{mode === 'loading' ? 'Loading watchlist…' : `Nothing matches “${filter}”.`}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>}
+    {items.some((item) => !findInstrument(item.symbol)) && <p className="footnote">Symbols marked “—” have no sample data. Live prices need a market data provider.</p>}
+  </div>
+}

@@ -10,6 +10,10 @@ services:
       DATABASE_URL: postgresql+asyncpg://vantiv:vantiv@postgres:5432/vantiv
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: http://localhost:5173
+      # The web container's nginx sets X-Real-IP; used to rate-limit sign-in attempts per visitor.
+      TRUST_PROXY_HEADERS: "true"
+      # Set to "true" when serving over HTTPS.
+      COOKIE_SECURE: "false"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

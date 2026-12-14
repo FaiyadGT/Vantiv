@@ -1,0 +1,32 @@
+const faqs = [
+  { q: 'Is this live market data?', a: 'No. Prices, charts and index levels are generated sample data so the interface can be explored without a data subscription. They change once per trading day and should not be used for decisions. Connecting a market data provider is a separate step.' },
+  { q: 'How do I add or remove a symbol?', a: 'Use “Add symbol” on the Watchlist page, the + button on the Overview watchlist card, or type a ticker into search (Ctrl K) and choose “Add to watchlist”. Remove a symbol with the × at the end of its row; the confirmation message has an Undo button.' },
+  { q: 'Where is my watchlist saved?', a: 'In your account, so it follows you to any browser you sign in on. If the API stops responding while you’re signed in, changes are kept in this browser until it’s back. Settings shows which one is in use.' },
+  { q: 'How do I sign in?', a: 'VANTIV opens on the sign-in screen. Enter your email and password, or switch to Create account and choose a password of at least 8 characters. Settings → Account lists your recent sign-ins so you can spot anything unfamiliar.' },
+  { q: 'How do admins sign in?', a: 'Use the “Admin sign in” link on the sign-in screen (or go to #/admin) and enter an admin email and password. Admin accounts are created by the site owner from the server, not from the website. Once signed in, an Admin link appears in the sidebar.' },
+  { q: 'Do I need an account?', a: 'Yes. Everything in VANTIV is behind sign-in. Your watchlist and display name are saved to your account; learning progress and theme are saved per browser.' },
+  { q: 'How is my account protected?', a: 'Passwords are stored only as salted scrypt hashes, never in plain text. Your sign-in uses an HttpOnly cookie that page scripts can’t read, and repeated wrong passwords are temporarily blocked. Changing your password signs out every other browser, and you can delete your account at any time from Settings.' },
+  { q: 'How do lessons and quizzes work?', a: 'Each lesson ends with five questions drawn from a larger bank: two easy, two medium and one hard. Your first answer to each question counts. Score 4 or more to mark the lesson complete. You can take a fresh set as often as you like.' },
+  { q: 'Does VANTIV give investment advice?', a: 'No. VANTIV explains concepts and helps you organise your research. It does not make personalised recommendations. Investing involves risk, including the loss of money you invest.' },
+  { q: 'Why does the market status ignore holidays?', a: 'The open/closed indicator uses regular US equity hours (9:30 AM – 4:00 PM Eastern, Monday to Friday). Exchange holidays and early closes aren’t included yet.' },
+]
+
+const shortcuts = [
+  ['Ctrl K  /  ⌘ K', 'Search pages, lessons and symbols'],
+  ['↑  ↓  Enter', 'Move through and pick search results'],
+  ['Esc', 'Close a dialog or search'],
+  ['←  →', 'Step through a focused chart (hold Shift for bigger steps)'],
+]
+
+export function Help() {
+  return <div className="page narrow">
+    <header className="page-head"><div><h1>Help</h1><p className="page-sub">Answers to common questions about this workspace.</p></div></header>
+    <section className="card faq">
+      {faqs.map((item) => <details key={item.q}><summary>{item.q}</summary><p>{item.a}</p></details>)}
+    </section>
+    <section className="card">
+      <div className="card-head"><h2>Keyboard shortcuts</h2></div>
+      <table className="table compact"><tbody>{shortcuts.map(([keys, action]) => <tr key={keys}><td><kbd>{keys}</kbd></td><td>{action}</td></tr>)}</tbody></table>
+    </section>
+  </div>
+}

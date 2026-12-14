@@ -1,0 +1,259 @@
+import { useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Search, X } from 'lucide-react'
+import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../content'
+import type { QuizQuestion } from '../quizQuestions'
+import { navigate, useLocalStorage } from '../lib/hooks'
+
+const QUIZ_MIX = { easy: 2, medium: 2, hard: 1 } as const
+const PASS_MARK = 4
+
+function shuffle<T>(items: T[]) {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]] }
+  return copy
+}
+
+/** Section tests: 30 questions across every lesson in a section. */
+const TEST_MIX = { easy: 10, medium: 12, hard: 8 } as const
+const TEST_PASS = 24
+const testId =(topicId: string) => `test-${topicId}`
+
+type Tier = keyof typeof QUIZ_MIX
+const tierOf = (q: QuizQuestion): Tier => q.difficulty ?? 'easy'
+
+function shuffleOptions(questions: QuizQuestion[]) {
+  return questions.map((question) => {
+    const order = shuffle(question.options.map((_, i) => i))
+    return { ...question, options: order.map((i) => question.options[i]), answer: order.indexOf(question.answer) }
+  })
+}
+
+function drawQuestions(lessonId: string): QuizQuestion[] {
+  const bank = quizBank[lessonId] ?? []
+  return shuffleOptions((Object.keys(QUIZ_MIX) as Tier[]).flatMap((tier) => shuffle(bank.filter((q) => tierOf(q) === tier)).slice(0, QUIZ_MIX[tier])))
+}
+
+/** Draws each tier round-robin across the section's lessons so every lesson is covered evenly. */
+function drawSectionTest(topicId: string): QuizQuestion[] {
+  const ids = lessons.filter((l) => l.path === topicId).map((l) => l.id)
+  return shuffleOptions((Object.keys(TEST_MIX) as Tier[]).flatMap((tier) => {
+    const queues = ids.map((id) => shuffle((quizBank[id] ?? []).filter((q) => tierOf(q) === tier)))
+    const picked: QuizQuestion[] = []
+    while (picked.length < TEST_MIX[tier] && queues.some((queue) => queue.length)) {
+      for (const queue of shuffle(queues)) if (queue.length && picked.length < TEST_MIX[tier]) picked.push(queue.pop()!)
+    }
+    return shuffle(picked)
+  }))
+}
+
+type Props = { lessonId?: string; completed: string[]; onComplete: (id: string) => void }
+
+export function Learn({ lessonId, completed, onComplete }: Props) {
+  const [query, setQuery] = useState('')
+  const [level, setLevel] = useLocalStorage<Level | 'All'>('vantiv-learn-level', 'All')
+  const [bestScores, setBestScores] = useLocalStorage<Record<string, number>>('vantiv-section-tests', {})
+  const lesson = lessons.find((l) => l.id === lessonId)
+  const testTopic = topics.find((t) => testId(t.id) === lessonId)
+  const done = new Set(completed)
+  const recordScore = (topicId: string, score: number) => setBestScores((prev) => (score > (prev[topicId] ?? -1) ? { ...prev, [topicId]: score } : prev))
+
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return topics.map((topic) => {
+      const all = lessons.filter((l) => l.path === topic.id)
+      return {
+        topic,
+        doneCount: all.filter((l) => completed.includes(l.id)).length,
+        total: all.length,
+        items: all.filter((l) => (level === 'All' || l.level === level) && (!q || `${l.title} ${l.description} ${topic.name}`.toLowerCase().includes(q))),
+      }
+    }).filter((group) => group.items.length)
+  }, [query, level, completed])
+
+  return <div className="page">
+    <header className="page-head">
+      <div><h1>Learn</h1><p className="page-sub">From first principles to valuation, bonds and options, in short lessons. General education, not investment advice.</p></div>
+      <div className="progress-summary"><span><b>{completed.length}</b> of {lessons.length} complete</span><div className="progress"><i style={{ width: `${(completed.length / lessons.length) * 100}%` }} /></div></div>
+    </header>
+
+    <div className={`learn-layout ${lesson || testTopic ? 'reading' : ''}`}>
+      <aside className="card lesson-nav">
+        <label className="input-icon"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search lessons" aria-label="Search lessons" />
+          {query && <button className="input-clear" aria-label="Clear search" onClick={() => setQuery('')}><X size={14} /></button>}</label>
+        <div className="level-filter" role="group" aria-label="Filter by level">
+          {(['All', ...levels] as const).map((l) => <button key={l} aria-pressed={level === l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l === 'Intermediate' ? 'Intermed.' : l}</button>)}
+        </div>
+        {groups.length === 0 && <p className="muted small pad">No {level === 'All' ? '' : level.toLowerCase() + ' '}lessons{query ? ` match “${query}”` : ''}.</p>}
+        {groups.map(({ topic, items, doneCount, total }) => <div key={topic.id} className="lesson-group">
+          <h3>{topic.name}<span>{doneCount}/{total}</span></h3>
+          <ul>{items.map((l) => <li key={l.id}>
+            <a href={`#/learn/${l.id}`} className={`lesson-link ${l.id === lesson?.id ? 'current' : ''}`} aria-current={l.id === lesson?.id ? 'page' : undefined}>
+              <span className={`lesson-state ${done.has(l.id) ? 'done' : ''}`}>{done.has(l.id) && <Check size={11} strokeWidth={3} />}</span>
+              <span className="lesson-link-title">{l.title}{l.level !== 'Beginner' && <span className={`level-tag ${l.level.toLowerCase()}`}>{l.level}</span>}</span>
+              <span className="muted small">{l.minutes}m</span>
+            </a>
+          </li>)}
+            {!query && <li><a href={`#/learn/${testId(topic.id)}`} className={`lesson-link test-link ${testTopic?.id === topic.id ? 'current' : ''}`} aria-current={testTopic?.id === topic.id ? 'page' : undefined}>
+              <span className={`lesson-state ${(bestScores[topic.id] ?? 0) >= TEST_PASS ? 'done' : ''}`}>{(bestScores[topic.id] ?? 0) >= TEST_PASS ? <Check size={11} strokeWidth={3} /> : <ListChecks size={11} />}</span>
+              <span className="lesson-link-title">Section test</span>
+              <span className="muted small">{bestScores[topic.id] !== undefined ? `${bestScores[topic.id]}/30` : '30 q'}</span>
+            </a></li>}
+          </ul>
+        </div>)}
+      </aside>
+
+      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} />
+        : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
+        : <section className="card lesson-intro">
+          <h2>Pick a lesson to begin</h2>
+          <p>Lessons run from beginner foundations to advanced topics like valuation models, bond duration and options. Each one ends with a five-question check. Get {PASS_MARK} right on your first try to mark it complete. Each section also has a 30-question test that draws from all of its lessons. Progress is saved in this browser.</p>
+          {(() => { const next = lessons.find((l) => !done.has(l.id)) ?? lessons[0]; return <a className="btn btn-primary" href={`#/learn/${next.id}`}>{completed.length ? 'Continue with' : 'Start with'} “{next.title}” <ArrowRight size={15} /></a> })()}
+          <h3 className="intro-subhead">Browse by section</h3>
+          <div className="topic-grid">
+            {topics.map((topic) => {
+              const items = lessons.filter((l) => l.path === topic.id)
+              const finished = items.filter((l) => done.has(l.id)).length
+              const levelsHere = [...new Set(items.map((l) => l.level))]
+              const target = items.find((l) => !done.has(l.id)) ?? items[0]
+              const best = bestScores[topic.id]
+              return <div key={topic.id} className="topic-card">
+                <a className="topic-main" href={`#/learn/${target.id}`}>
+                  <span className="topic-levels">{levelsHere.join(' · ')}</span>
+                  <b>{topic.name}</b>
+                  <span className="muted small">{topic.note}</span>
+                  <span className="topic-progress"><span className="progress"><i style={{ width: `${(finished / items.length) * 100}%` }} /></span><span className="small muted">{finished}/{items.length}</span></span>
+                </a>
+                <a className="topic-test" href={`#/learn/${testId(topic.id)}`}><ListChecks size={13} /> Section test · 30 questions{best !== undefined && <span className={best >= TEST_PASS ? 'pass' : ''}>Best {best}/30</span>}</a>
+              </div>
+            })}
+          </div>
+        </section>}
+    </div>
+  </div>
+}
+
+function LessonView({ lesson, isDone, completedIds, onComplete }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void }) {
+  const prereqs = (lesson.prereqs ?? []).map((id) => lessons.find((l) => l.id === id)).filter((l): l is Lesson => Boolean(l))
+  const index = lessons.findIndex((l) => l.id === lesson.id)
+  const prev = lessons[index - 1], next = lessons[index + 1]
+  const topic = topics.find((t) => t.id === lesson.path)?.name
+
+  return <article className="card lesson">
+    <button className="back-link" onClick={() => navigate('learn')}><ArrowLeft size={14} /> All lessons</button>
+    <p className="eyebrow">{topic} · <span className={`level-tag ${lesson.level.toLowerCase()}`}>{lesson.level}</span> · <Clock size={12} /> {lesson.minutes} min read{isDone && <span className="done-tag"><CircleCheck size={13} /> Completed</span>}</p>
+    <h2 className="lesson-title">{lesson.title}</h2>
+    <p className="lesson-lead">{lesson.description}</p>
+    {prereqs.length > 0 && <div className="prereqs"><span>Builds on</span>{prereqs.map((p) => <a key={p.id} href={`#/learn/${p.id}`} className={completedIds.includes(p.id) ? 'done' : ''}>{completedIds.includes(p.id) && <Check size={12} strokeWidth={3} />}{p.title}</a>)}</div>}
+
+    {lesson.sections.map((section) => <section key={section.heading} className="lesson-section"><h3>{section.heading}</h3><p>{section.body}</p>
+      {section.example && <div className="worked-example"><span>Worked example</span><ul>{section.example.map((line) => <li key={line}>{line}</li>)}</ul></div>}
+    </section>)}
+
+    <aside className="takeaways"><h3>Key points</h3><ul>{lesson.takeaways.map((t) => <li key={t}>{t}</li>)}</ul></aside>
+
+    <Quiz draw={() => drawQuestions(lesson.id)} passMark={PASS_MARK} title="Check your understanding"
+      intro={(n) => `${n} questions from easy to hard. Your first answer counts. Get ${PASS_MARK} right to ${isDone ? 'pass again' : 'complete this lesson'}.`}
+      passNote="Passed. This lesson is marked complete."
+      onFinish={(score) => { if (score >= PASS_MARK && !isDone) onComplete() }} />
+
+    <section className="sources"><h3>Further reading</h3><ul>{lesson.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label} <ExternalLink size={12} /></a></li>)}</ul></section>
+
+    <nav className="lesson-pager">
+      {prev ? <a href={`#/learn/${prev.id}`}><small>Previous</small><span><ArrowLeft size={14} /> {prev.title}</span></a> : <span />}
+      {next && <a href={`#/learn/${next.id}`} className="next"><small>Next</small><span>{next.title} <ArrowRight size={14} /></span></a>}
+    </nav>
+  </article>
+}
+
+function SectionTest({ topicId, best, completedIds, onFinish }: { topicId: string; best?: number; completedIds: string[]; onFinish: (score: number) => void }) {
+  const topic = topics.find((t) => t.id === topicId)!
+  const items = lessons.filter((l) => l.path === topicId)
+  const index = topics.findIndex((t) => t.id === topicId)
+  const prev = topics[index - 1], next = topics[index + 1]
+
+  return <article className="card lesson">
+    <button className="back-link" onClick={() => navigate('learn')}><ArrowLeft size={14} /> All lessons</button>
+    <p className="eyebrow">Section test · {items.length} lessons · 30 questions{best !== undefined && <span className={best >= TEST_PASS ? 'done-tag' : 'best-tag'}>{best >= TEST_PASS && <CircleCheck size={13} />} Best {best}/30</span>}</p>
+    <h2 className="lesson-title">{topic.name}</h2>
+    <p className="lesson-lead">{topic.note}. This test mixes questions from every lesson in the section, so it is a good way to check what has stuck.</p>
+    <div className="prereqs"><span>Covers</span>{items.map((l) => <a key={l.id} href={`#/learn/${l.id}`} className={completedIds.includes(l.id) ? 'done' : ''}>{completedIds.includes(l.id) && <Check size={12} strokeWidth={3} />}{l.title}</a>)}</div>
+
+    <Quiz draw={() => drawSectionTest(topicId)} passMark={TEST_PASS} title="Section test"
+      intro={(n) => `${n} questions: ${TEST_MIX.easy} easy, ${TEST_MIX.medium} medium and ${TEST_MIX.hard} hard. Your first answer counts. Get ${TEST_PASS} right (80%) to pass. Each attempt draws a fresh set.`}
+      passNote="Passed. Nice work."
+      onFinish={onFinish} />
+
+    <nav className="lesson-pager">
+      {prev ? <a href={`#/learn/${testId(prev.id)}`}><small>Previous test</small><span><ArrowLeft size={14} /> {prev.name}</span></a> : <span />}
+      {next && <a href={`#/learn/${testId(next.id)}`} className="next"><small>Next test</small><span>{next.name} <ArrowRight size={14} /></span></a>}
+    </nav>
+  </article>
+}
+
+type QuizProps = { draw: () => QuizQuestion[]; passMark: number; title: string; intro: (count: number) => string; passNote: string; onFinish: (score: number) => void }
+
+function Quiz({ draw, passMark, title, intro, passNote, onFinish }: QuizProps) {
+  const [questions, setQuestions] = useState(draw)
+  const [answers, setAnswers] = useState<number[]>([])
+  const [current, setCurrent] = useState(0)
+  const [started, setStarted] = useState(false)
+
+  const finished = answers.length === questions.length && current >= questions.length
+  const score = answers.filter((a, i) => a === questions[i]?.answer).length
+  const question = questions[current]
+  const answered = answers[current] !== undefined
+
+  function choose(option: number) {
+    if (answered) return
+    setAnswers((list) => { const copy = [...list]; copy[current] = option; return copy })
+  }
+  function advance() {
+    const nextIndex = current + 1
+    setCurrent(nextIndex)
+    if (nextIndex >= questions.length) {
+      onFinish(answers.filter((a, i) => a === questions[i].answer).length)
+    }
+  }
+  function restart() { setQuestions(draw()); setAnswers([]); setCurrent(0); setStarted(true) }
+
+  if (!questions.length) return null
+
+  return <section className="quiz" aria-live="polite">
+    <div className="quiz-head">
+      <h3>{title}</h3>
+      {started && !finished && <span className="muted small">Question {current + 1} of {questions.length} · {score} correct</span>}
+    </div>
+
+    {!started ? <div className="quiz-start">
+      <p>{intro(questions.length)}</p>
+      <button className="btn btn-primary" onClick={() => setStarted(true)}>Start {questions.length > 10 ? 'test' : 'quiz'}</button>
+    </div>
+    : finished ? <div className="quiz-result">
+      <p className={`quiz-score ${score >= passMark ? 'pass' : 'fail'}`}><b>{score} / {questions.length}</b> {score >= passMark ? passNote : `You need ${passMark} to pass.`}</p>
+      <ol className="quiz-review">{questions.map((q, i) => {
+        const right = answers[i] === q.answer
+        return <li key={i} className={right ? 'right' : 'wrong'}>
+          <span className="review-mark">{right ? <Check size={13} strokeWidth={3} /> : <X size={13} strokeWidth={3} />}</span>
+          <div><p>{q.prompt}</p>{!right && <p className="muted small">Answer: {q.options[q.answer]}</p>}</div>
+        </li>
+      })}</ol>
+      <button className="btn" onClick={restart}><RotateCcw size={14} /> Try a new set</button>
+    </div>
+    : <div className="quiz-body">
+      <div className="quiz-steps" aria-hidden="true">{questions.map((q, i) => <i key={i} className={i < current ? (answers[i] === q.answer ? 'right' : 'wrong') : i === current ? 'now' : ''} />)}</div>
+      <p className="quiz-prompt"><span className={`level ${question.difficulty ?? 'easy'}`}>{question.difficulty ?? 'easy'}</span>{question.prompt}</p>
+      <div className="quiz-options" role="radiogroup" aria-label={question.prompt}>
+        {question.options.map((option, i) => {
+          const state = !answered ? '' : i === question.answer ? 'correct' : i === answers[current] ? 'incorrect' : 'dim'
+          return <button key={option} role="radio" aria-checked={answers[current] === i} className={`quiz-option ${state}`} disabled={answered} onClick={() => choose(i)}>
+            <span className="option-key">{String.fromCharCode(65 + i)}</span>{option}
+          </button>
+        })}
+      </div>
+      {answered && <div className={`quiz-feedback ${answers[current] === question.answer ? 'correct' : 'incorrect'}`}>
+        <p><b>{answers[current] === question.answer ? 'Correct.' : 'Not quite.'}</b> {question.explanation}</p>
+        <button className="btn btn-primary btn-sm" onClick={advance} autoFocus>{current + 1 < questions.length ? 'Next question' : 'See results'} <ArrowRight size={14} /></button>
+      </div>}
+    </div>}
+  </section>
+}

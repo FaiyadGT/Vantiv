@@ -23,8 +23,8 @@ const q = (
   explanation,
 })
 
-// 18 additional questions per lesson. Together with the two starter questions
-// in App.tsx, every lesson has 20 questions across all three difficulty tiers.
+// 18 additional questions per beginner lesson, merged with the starter
+// questions in content.ts and the extra set in quizExpanded.ts.
 export const additionalQuizQuestions: Record<string, QuizQuestion[]> = {
   'stock-basics': [
     q('easy', 'When a company issues common shares, what does an investor receive?', 'An ownership interest in the company', 'A loan repayment schedule', 'A guaranteed dividend', 'A common share represents ownership; it does not promise a dividend or a particular return.'),

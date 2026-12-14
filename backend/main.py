@@ -5,9 +5,11 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from backend.admin import router as admin_router
+from backend.auth import current_user, router as auth_router
 from backend.config import settings
 from backend.database import Base, engine, get_session
-from backend.models import WatchlistItem
+from backend.models import User, WatchlistItem
 from backend.schemas import WatchlistCreate, WatchlistRead
 
 @asynccontextmanager
@@ -17,8 +19,10 @@ async def lifespan(_: FastAPI):
     yield
     await engine.dispose()
 
-app = FastAPI(title='VANTIV API', description='AI-powered market intelligence API', version='0.1.0', lifespan=lifespan)
+app = FastAPI(title='VANTIV API', description='AI-powered market intelligence API', version='0.2.0', lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.cors_origins.split(',')], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
+app.include_router(auth_router)
+app.include_router(admin_router)
 
 @app.get('/api/health')
 async def health():
@@ -40,12 +44,13 @@ async def health():
     return {'status': 'ok' if all(value == 'ok' for value in services.values()) else 'degraded', 'services': services}
 
 @app.get('/api/watchlist', response_model=list[WatchlistRead])
-async def list_watchlist(session: AsyncSession = Depends(get_session)):
-    return list(await session.scalars(select(WatchlistItem).order_by(WatchlistItem.created_at.desc())))
+async def list_watchlist(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    query = select(WatchlistItem).where(WatchlistItem.user_id == user.id).order_by(WatchlistItem.created_at.desc(), WatchlistItem.id.desc())
+    return list(await session.scalars(query))
 
 @app.post('/api/watchlist', response_model=WatchlistRead, status_code=201)
-async def add_to_watchlist(payload: WatchlistCreate, session: AsyncSession = Depends(get_session)):
-    item = WatchlistItem(symbol=payload.symbol.upper(), company_name=payload.company_name.strip())
+async def add_to_watchlist(payload: WatchlistCreate, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    item = WatchlistItem(user_id=user.id, symbol=payload.symbol.upper(), company_name=payload.company_name.strip())
     session.add(item)
     try:
         await session.commit()
@@ -56,8 +61,8 @@ async def add_to_watchlist(payload: WatchlistCreate, session: AsyncSession = Dep
     return item
 
 @app.delete('/api/watchlist/{symbol}', status_code=204)
-async def remove_from_watchlist(symbol: str, session: AsyncSession = Depends(get_session)):
-    item = await session.scalar(select(WatchlistItem).where(WatchlistItem.symbol == symbol.upper()))
+async def remove_from_watchlist(symbol: str, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    item = await session.scalar(select(WatchlistItem).where(WatchlistItem.user_id == user.id, WatchlistItem.symbol == symbol.upper()))
     if item is None:
         raise HTTPException(status_code=404, detail='Symbol not found in your watchlist.')
     await session.delete(item)
