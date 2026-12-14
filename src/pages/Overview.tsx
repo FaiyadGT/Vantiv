@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
-import { ArrowRight, Check, Info, Plus } from 'lucide-react'
+import { ArrowRight, Check, Info, Plus, Radio } from 'lucide-react'
 import { PriceChart, Sparkline } from '../components/Chart'
-import { fmtChange, fmtPct, fmtPrice, findInstrument, indices, quote, rangeLabel, ranges, series, stocks, type Range } from '../lib/market'
+import { fmtChange, fmtPct, fmtPrice, indices, rangeLabel, ranges, stocks, type Range } from '../lib/market'
+import { displayInstrument, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, useLocalStorage, type WatchItem } from '../lib/hooks'
 import { lessons, topics } from '../content'
 
@@ -22,13 +22,19 @@ function greeting() {
 
 export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd }: Props) {
   const [range, setRange] = useLocalStorage<Range>('vantiv-range', '1M')
-  const instrument = findInstrument(symbol ?? '') ?? indices[0]
-  const data = series(instrument, range)
+  const listed = watchlist.find((item) => item.symbol === symbol?.toUpperCase())
+  const instrument = symbol ? instrumentFor(symbol, listed?.name) : indices[0]
+  const chart = useQuotes([instrument.symbol], range)[instrument.symbol]
+  const data = chart?.data
+  const shown = displayInstrument(instrument, data)
+  const daySymbols = [...new Set([...indices, ...stocks].map((i) => i.symbol).concat(watchlist.slice(0, 7).map((i) => i.symbol)))]
+  const day = useQuotes(daySymbols, '1D')
+  const summary = sourceSummary([chart, ...daySymbols.map((s) => day[s])])
   const watched = new Set(watchlist.map((item) => item.symbol))
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
   const select = (next: string) => navigate('overview', next, { replace: true })
 
-  const movers = useMemo(() => stocks.map((s) => ({ s, q: quote(s) })).sort((a, b) => Math.abs(b.q.pct) - Math.abs(a.q.pct)).slice(0, 5), [])
+  const movers = stocks.flatMap((s) => { const q = day[s.symbol]?.data; return q ? [{ s, q }] : [] }).sort((a, b) => Math.abs(b.q.pct) - Math.abs(a.q.pct)).slice(0, 5)
   const nextLesson = lessons.find((lesson) => !completed.includes(lesson.id))
   const progress = Math.round((completed.length / lessons.length) * 100)
 
@@ -37,18 +43,18 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
       <div>
         <h1>{greeting()}{displayName ? `, ${displayName}` : ''}</h1>
         <p className="page-sub">{today}<span className="sep" />
-          <span className="sample-note"><Info size={13} /> Sample data. Prices are illustrative, not live.</span></p>
+          {summary && <span className={`sample-note ${summary.live ? 'live' : ''}`} title={summary.detail}>{summary.live ? <Radio size={13} /> : <Info size={13} />} {summary.text}</span>}</p>
       </div>
     </header>
 
     <div className="index-strip" role="tablist" aria-label="Market indices">
       {indices.map((index) => {
-        const q = quote(index)
+        const q = day[index.symbol]?.data
         const selected = index.symbol === instrument.symbol
         return <button key={index.symbol} role="tab" aria-selected={selected} className={`index-cell ${selected ? 'selected' : ''}`} onClick={() => select(index.symbol)}>
-          <span className="index-name">{index.name}</span>
-          <span className="index-value">{fmtPrice(index, q.last)}</span>
-          <span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span>
+          <span className="index-name">{index.name}{q?.proxy && <small> via {q.proxy}</small>}</span>
+          <span className="index-value">{q ? fmtPrice(displayInstrument(index, q), q.last) : '—'}</span>
+          {q ? <span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span> : <span className="delta muted">{day[index.symbol]?.status === 'error' ? 'Unavailable' : 'Loading…'}</span>}
         </button>
       })}
     </div>
@@ -57,12 +63,12 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
       <section className="card chart-card">
         <div className="chart-head">
           <div>
-            <h2 className="chart-title">{instrument.name} <span>{instrument.symbol}</span></h2>
-            <div className="chart-price">
-              <strong>{fmtPrice(instrument, data.last)}</strong>
-              <span className={`delta ${data.up ? 'up' : 'down'}`}>{fmtChange(instrument, data.change)} ({fmtPct(data.pct)})</span>
-              <span className="muted">{rangeLabel[range]}</span>
-            </div>
+            <h2 className="chart-title">{data?.name && !listed?.name && instrument.name === instrument.symbol ? data.name : instrument.name} <span>{instrument.symbol}</span></h2>
+            {data ? <div className="chart-price">
+              <strong>{fmtPrice(shown, data.last)}</strong>
+              <span className={`delta ${data.up ? 'up' : 'down'}`}>{fmtChange(shown, data.change)} ({fmtPct(data.pct)})</span>
+              <span className="muted">{range === '1D' ? 'today' : rangeLabel[range]} · {data.proxy ? `via ${data.proxy} · ` : ''}{sourceName[data.source]}</span>
+            </div> : <div className="chart-price"><span className="muted">{chart?.status === 'error' ? chart.error : 'Loading prices…'}</span></div>}
           </div>
           <div className="chart-actions">
             {instrument.kind === 'stock' && (watched.has(instrument.symbol)
@@ -73,7 +79,8 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
             </div>
           </div>
         </div>
-        <PriceChart points={data.points} format={(v) => fmtPrice(instrument, v)} label={instrument.name} />
+        {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} />
+          : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${instrument.symbol}.` : ''}</div>}
       </section>
 
       <section className="card list-card">
@@ -85,13 +92,14 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
           ? <div className="empty"><p>No symbols yet.</p><button className="btn btn-sm" onClick={onOpenAdd}><Plus size={14} /> Add a symbol</button></div>
           : <ul className="quote-list">
             {watchlist.slice(0, 7).map((item) => {
-              const inst = findInstrument(item.symbol)
-              const q = inst && quote(inst)
+              const inst = instrumentFor(item.symbol, item.name)
+              const entry = day[item.symbol]
+              const q = entry?.data
               return <li key={item.symbol}>
-                <button className={`quote-row ${inst?.symbol === instrument.symbol ? 'selected' : ''}`} disabled={!inst} onClick={() => inst && select(inst.symbol)} title={inst ? `Show ${item.symbol} chart` : 'No sample data for this symbol'}>
-                  <span className="quote-id"><b>{item.symbol}</b><small>{item.name || '—'}</small></span>
+                <button className={`quote-row ${item.symbol === instrument.symbol ? 'selected' : ''}`} onClick={() => select(item.symbol)} title={`Show ${item.symbol} chart`}>
+                  <span className="quote-id"><b>{item.symbol}</b><small>{item.name || q?.name || '—'}</small></span>
                   {q ? <><Sparkline points={q.points} width={56} height={22} /><span className="quote-num"><span>{fmtPrice(inst, q.last)}</span><span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span></span></>
-                    : <span className="quote-num muted">No data</span>}
+                    : <span className="quote-num muted">{entry?.status === 'error' ? 'No data' : '…'}</span>}
                 </button>
               </li>
             })}
@@ -102,9 +110,10 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
 
     <div className="grid-half">
       <section className="card">
-        <div className="card-head"><h2>Biggest moves today</h2><span className="muted small">Sample universe</span></div>
+        <div className="card-head"><h2>Biggest moves today</h2><span className="muted small">Among {stocks.length} large caps</span></div>
         <table className="table compact">
           <tbody>
+            {movers.length === 0 && <tr><td className="muted">Loading prices…</td></tr>}
             {movers.map(({ s, q }) => <tr key={s.symbol}>
               <td><button className="link-cell" onClick={() => select(s.symbol)}><b>{s.symbol}</b> <span className="muted">{s.name}</span></button></td>
               <td className="num">{fmtPrice(s, q.last)}</td>

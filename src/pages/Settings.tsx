@@ -3,6 +3,7 @@ import { ExternalLink, LogOut, Monitor, Moon, RefreshCw, Sun } from 'lucide-reac
 import { initials, type Auth } from '../lib/auth'
 import { describeAgent, eventLabel, failureReason, fullTime, parseUtc, timeAgo, type LoginEvent } from '../lib/activity'
 import { navigate, type Health, type StorageMode, type ThemePref } from '../lib/hooks'
+import { useSourcePref, type SourcePref } from '../lib/marketData'
 
 type Props = {
   auth: Auth
@@ -53,6 +54,8 @@ export function Settings({ auth, notify, theme, onTheme, displayName, onDisplayN
       </form>
     </section>
 
+    <MarketSourceSection notify={notify} />
+
     <section className="card settings-section">
       <div className="settings-row">
         <div>
@@ -62,7 +65,7 @@ export function Settings({ auth, notify, theme, onTheme, displayName, onDisplayN
         </div>
         <div className="row-gap">
           <button className="btn" onClick={onRecheck} disabled={health.state === 'checking'}><RefreshCw size={14} /> Recheck</button>
-          <a className="btn" href="http://localhost:8000/docs" target="_blank" rel="noreferrer">API docs <ExternalLink size={13} /></a>
+          <a className="btn" href="/api/docs" target="_blank" rel="noreferrer">API docs <ExternalLink size={13} /></a>
         </div>
       </div>
       <div className="settings-row">
@@ -179,5 +182,34 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="row-gap"><button className="btn btn-danger" type="submit" disabled={busy || !current}>{busy ? 'Deleting…' : 'Delete my account'}</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>}
+  </section>
+}
+
+type ProviderInfo = { id: string; name: string; note: string; available: boolean }
+
+function MarketSourceSection({ notify }: { notify: (message: string) => void }) {
+  const [pref, setPref] = useSourcePref()
+  const [providers, setProviders] = useState<ProviderInfo[] | null>(null)
+  useEffect(() => {
+    let live = true
+    fetch('/api/market/providers').then((r) => (r.ok ? r.json() : null)).then((body) => { if (live && body) setProviders(body.providers) }).catch(() => undefined)
+    return () => { live = false }
+  }, [])
+  const options: { id: SourcePref; name: string; note: string; available: boolean }[] = [
+    { id: 'auto', name: 'Automatic', note: 'Use the first provider that works, starting with Yahoo Finance. Recommended.', available: true },
+    ...(providers ?? []).map((p) => ({ id: p.id as SourcePref, name: p.name, note: p.available ? p.note : `${p.note} Not set up on this server.`, available: p.available })),
+    { id: 'sample', name: 'Sample data', note: 'Generated prices for practice. Nothing is fetched.', available: true },
+  ]
+  return <section className="card settings-section">
+    <div className="settings-row stack">
+      <div><h2>Market data source</h2><p>Where prices and charts come from. Live prices may be delayed and are for learning, not trading. If the chosen source fails, built-in sample data is shown and labelled.</p></div>
+      <div className="source-list" role="radiogroup" aria-label="Market data source">
+        {options.map((o) => <label key={o.id} className={`source-option ${pref === o.id ? 'on' : ''} ${o.available ? '' : 'off'}`}>
+          <input type="radio" name="market-source" checked={pref === o.id} disabled={!o.available} onChange={() => { setPref(o.id); notify(`Market data: ${o.name}.`) }} />
+          <div><b>{o.name}</b><span>{o.note}</span></div>
+        </label>)}
+        {!providers && <span className="muted small">Checking which providers are set up…</span>}
+      </div>
+    </div>
   </section>
 }

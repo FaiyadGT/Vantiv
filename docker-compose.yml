@@ -14,6 +14,10 @@ services:
       TRUST_PROXY_HEADERS: "true"
       # Set to "true" when serving over HTTPS.
       COOKIE_SECURE: "false"
+      # Market data. Values come from your shell or a .env file next to this file.
+      MARKET_PROVIDER: ${MARKET_PROVIDER:-auto}
+      TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
+      TIINGO_API_KEY: ${TIINGO_API_KEY:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

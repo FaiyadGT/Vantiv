@@ -116,7 +116,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
           ? <>Not an admin? <a href="#/signin">Go to the regular sign-in</a></>
           : <>Administrator? <a href="#/admin">Admin sign in</a></>}</p>
       </div>
-      <p className="login-legal">VANTIV is for learning. Prices shown before and after sign-in are sample data.</p>
+      <p className="login-legal">VANTIV is for learning. The preview uses sample data; after sign-in, prices come from live market data and may be delayed.</p>
     </main>
   </div>
 }

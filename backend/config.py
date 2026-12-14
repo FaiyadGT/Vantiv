@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = ON_VERCEL
     # Serverless: open a fresh database connection per request instead of keeping a pool.
     serverless: bool = ON_VERCEL
+    # Market data. MARKET_PROVIDER is auto, yahoo, twelvedata or tiingo; auto tries Yahoo first,
+    # then any provider with a key. People can still pick a source in Settings.
+    market_provider: str = "auto"
+    yahoo_enabled: bool = True
+    twelve_data_api_key: str = ""
+    tiingo_api_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
 settings = Settings()

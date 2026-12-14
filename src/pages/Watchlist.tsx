@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Plus, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Info, Plus, Radio, Search, X } from 'lucide-react'
 import { Sparkline } from '../components/Chart'
-import { fmtChange, fmtPct, fmtPrice, findInstrument, quote, series } from '../lib/market'
+import { fmtChange, fmtPct, fmtPrice } from '../lib/market'
+import { instrumentFor, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, type StorageMode, type WatchItem } from '../lib/hooks'
 
 type SortKey = 'symbol' | 'price' | 'change' | 'added'
@@ -11,13 +12,18 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'added', dir: -1 })
 
+  const symbols = items.map((item) => item.symbol)
+  const days = useQuotes(symbols, '1D')
+  const months = useQuotes(symbols, '1M')
+  const summary = sourceSummary(symbols.map((s) => days[s]))
+
   const rows = useMemo(() => {
     const q = filter.trim().toLowerCase()
     return items
       .filter((item) => !q || item.symbol.toLowerCase().includes(q) || item.name.toLowerCase().includes(q))
       .map((item) => {
-        const inst = findInstrument(item.symbol)
-        return { item, inst, day: inst ? quote(inst) : undefined, month: inst ? series(inst, '1M') : undefined }
+        const entry = days[item.symbol]
+        return { item, inst: instrumentFor(item.symbol, item.name), entry, day: entry?.data, month: months[item.symbol]?.data }
       })
       .sort((a, b) => {
         const value = (row: typeof a): string | number => {
@@ -29,7 +35,7 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
         const va = value(a), vb = value(b)
         return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir
       })
-  }, [items, filter, sort])
+  }, [items, filter, sort, days, months])
 
   const header = (key: SortKey, label: string, numeric = false) => {
     const on = sort.key === key
@@ -51,7 +57,7 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
     {items.length === 0 && mode !== 'loading'
       ? <section className="card empty large">
         <h2>Your watchlist is empty</h2>
-        <p>Add symbols you want to keep an eye on. Sample prices are available for common large-cap stocks and ETFs.</p>
+        <p>Add symbols you want to keep an eye on. Any US-listed stock or ETF ticker works.</p>
         <div className="row-gap"><button className="btn btn-primary" onClick={onOpenAdd}><Plus size={15} /> Add symbol</button><button className="btn" onClick={onAddDefaults}>Add a starter set</button></div>
       </section>
       : <section className="card flush">
@@ -62,11 +68,11 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
           <table className="table">
             <thead><tr>{header('symbol', 'Symbol')}{header('price', 'Price', true)}{header('change', 'Today', true)}<th className="num hide-sm">1 month</th>{header('added', 'Added', true)}<th className="num"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {rows.map(({ item, inst, day, month }) => <tr key={item.symbol}>
-                <td><button className="link-cell" disabled={!inst} onClick={() => navigate('overview', item.symbol)} title={inst ? 'Open chart' : 'No sample data for this symbol'}>
-                  <b>{item.symbol}</b><span className="muted">{item.name}</span></button></td>
-                <td className="num">{inst && day ? fmtPrice(inst, day.last) : <span className="muted">—</span>}</td>
-                <td className="num">{inst && day ? <span className={`delta ${day.up ? 'up' : 'down'}`}>{fmtChange(inst, day.change)} <span className="pct">{fmtPct(day.pct)}</span></span> : <span className="muted">—</span>}</td>
+              {rows.map(({ item, inst, entry, day, month }) => <tr key={item.symbol}>
+                <td><button className="link-cell" onClick={() => navigate('overview', item.symbol)} title={entry?.status === 'error' ? entry.error : 'Open chart'}>
+                  <b>{item.symbol}</b><span className="muted">{item.name || day?.name}</span></button></td>
+                <td className="num">{day ? fmtPrice(inst, day.last) : <span className="muted">{entry?.status === 'error' ? '—' : '…'}</span>}</td>
+                <td className="num">{day ? <span className={`delta ${day.up ? 'up' : 'down'}`}>{fmtChange(inst, day.change)} <span className="pct">{fmtPct(day.pct)}</span></span> : <span className="muted">—</span>}</td>
                 <td className="num hide-sm">{month ? <Sparkline points={month.points} width={80} height={24} /> : <span className="muted">—</span>}</td>
                 <td className="num muted">{new Date(item.addedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
                 <td className="num action"><button className="icon-btn" aria-label={`Remove ${item.symbol}`} title="Remove" onClick={() => onRemove(item)}><X size={15} /></button></td>
@@ -76,6 +82,7 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
           </table>
         </div>
       </section>}
-    {items.some((item) => !findInstrument(item.symbol)) && <p className="footnote">Symbols marked “—” have no sample data. Live prices need a market data provider.</p>}
+    {summary && items.length > 0 && <p className="footnote">{summary.live ? <Radio size={12} /> : <Info size={12} />} {summary.text}{summary.detail ? ` ${summary.detail}` : ''}
+      {symbols.some((s) => days[s]?.status === 'error') && ' Symbols marked “—” have no price data; check the ticker.'} <a href="#/settings">Change data source</a></p>}
   </div>
 }

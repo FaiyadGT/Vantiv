@@ -155,6 +155,22 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-s
 .empty.large h2 { font-size: 18px; font-weight: 600; color: var(--text); }
 .empty.large p { max-width: 460px; }
 .footnote { font-size: 12px; color: var(--text-3); }
+.footnote svg { vertical-align: -2px; }
+.footnote a { color: var(--text-2); text-decoration: underline; }
+.sample-note.live { color: var(--text-2); }
+.sample-note.live svg { color: var(--up); }
+.index-name small { margin-left: 4px; font-size: 11px; color: var(--text-3); }
+.chart-empty { height: 260px; display: grid; place-items: center; font-size: 13px; color: var(--text-3); border-radius: 6px; }
+.chart-empty.loading { background: linear-gradient(90deg, transparent, var(--surface-2), transparent) 0 0 / 50% 100% no-repeat; animation: splash 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .chart-empty.loading { animation: none; } }
+.source-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.source-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.source-option:hover:not(.off) { border-color: var(--border-strong); }
+.source-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.source-option.off { opacity: .55; cursor: not-allowed; }
+.source-option input { margin-top: 3px; accent-color: var(--accent); }
+.source-option b { display: block; font-size: 13.5px; font-weight: 600; }
+.source-option span { display: block; font-size: 12.5px; color: var(--text-2); }
 
 /* ---------- Tables ---------- */
 .table-scroll { overflow-x: auto; }
@@ -351,6 +367,8 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-s
 .settings-section { padding: 0; }
 .settings-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; padding: 18px 20px; border-bottom: 1px solid var(--border); }
 .settings-row:last-child { border-bottom: 0; }
+.settings-row.stack { flex-direction: column; align-items: stretch; }
+.settings-row.stack .source-list { max-width: 560px; }
 .settings-row h2 { font-size: 14px; font-weight: 600; }
 .settings-row p { margin-top: 2px; color: var(--text-2); font-size: 13px; max-width: 420px; }
 .settings-row .input { width: 200px; }

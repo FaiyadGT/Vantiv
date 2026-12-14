@@ -1,10 +1,12 @@
 # VANTIV
 
-AI-powered market intelligence, working for you.
+Follow the market. Learn how it works.
 
-VANTIV is being built as an AI research and monitoring agent for stocks, markets, company news, and financial events. This repository is the Phase 1 foundation: a React + TypeScript dashboard, FastAPI service, PostgreSQL watchlist storage, Redis service, and Docker Compose environment.
+VANTIV is a market dashboard and investing course in one app: a watchlist and charts with real market data, next to 21 lessons and 8 section tests that go from what a share is to how options are priced. It's a React + TypeScript frontend with a FastAPI backend, PostgreSQL for accounts and watchlists, and it runs locally with Docker Compose or on Vercel.
 
-## View the platform
+VANTIV is for learning. Prices can be delayed and nothing in the app is investment advice.
+
+## Run it
 
 With Docker Desktop running:
 
@@ -12,22 +14,50 @@ With Docker Desktop running:
 docker compose up --build
 ```
 
-Open <http://localhost:5173>. The API is available at <http://localhost:8000> and its interactive documentation at <http://localhost:8000/docs>.
+Open <http://localhost:5173> and create an account. The API is at <http://localhost:8000>, with interactive docs at <http://localhost:8000/api/docs>.
 
-For frontend-only work, run `npm install` then `npm run dev`. Start the API and its PostgreSQL/Redis services separately for health and watchlist persistence. The Vite development server proxies `/api` to `http://localhost:8000` by default; set `API_PROXY_TARGET` to override it.
+For frontend work without Docker, run `npm install` then `npm run dev`, and start the API separately (`pip install -r requirements.txt`, then `uvicorn backend.main:app --port 8000`). The Vite dev server proxies `/api` to `http://localhost:8000`; set `API_PROXY_TARGET` to point it elsewhere.
 
-## Current foundation
+## Features
 
-- Responsive market intelligence dashboard with overview, watchlist, market pulse, insight, and agent activity panels.
-- Learn area with beginner lessons and two-question interactive quizzes on stocks, ETFs, trading mechanics, risk, company filings, and financial statements. Answers include explanations, and passing unlocks lesson completion. Progress is saved in the current browser; lessons link to SEC/Investor.gov and FINRA primary resources.
-- Appearance settings default to Light mode and let each browser choose Dark mode independently; the preference does not follow the operating-system theme or affect other users.
-- User accounts: sign up, sign in, sign out, change password and delete account. The whole app sits behind sign-in: signed-out visitors only see the sign-in screen, and any deep link they opened (a lesson, say) is kept and shown after they sign in. The watchlist and display name are saved to the account.
-- Watchlist create, list, and delete API backed by PostgreSQL, scoped to the signed-in user.
-- Health endpoint reports API, database, and Redis availability.
-- Docker Compose provisions the web app, FastAPI, PostgreSQL, and Redis.
-- The visible market prices, chart, market signal, and agent activity are illustrative sample data. Live financial data, LLM research, background monitoring, alerts, and notifications are later roadmap phases.
+- **Sign-in required.** Signed-out visitors only see the sign-in screen. Any deep link they opened (a lesson, say) is kept and shown after they sign in.
+- **Overview:** S&P 500, Nasdaq, Dow and VIX, a price chart for any index or ticker with 1D / 1W / 1M / 3M / 1Y / 5Y ranges, your watchlist, and the day's biggest moves among 14 large caps.
+- **Watchlist:** add any US-listed stock or ETF ticker, see price, today's change and a one-month trend, then sort, filter, or undo a removal. Saved to your account.
+- **Real market data** from Yahoo Finance, Twelve Data or Tiingo, switchable per server and per user (see [Market data](#market-data)).
+- **Learn:** 21 lessons in 8 topics (investing basics, ETFs, trading, company research, valuation, portfolio, bonds, options). Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24), with your best score saved.
+- **Accounts:** sign up, sign in, sign out everywhere, change password, delete account, and a list of your recent sign-ins.
+- **Admin dashboard:** user list, sign-in activity, disabling accounts and granting admin access.
+- Light and dark themes, a command palette (Ctrl K) and a mobile layout.
+
+## Market data
+
+Prices and charts come from the backend's `/api/market/series` endpoint, which fetches from one of three providers, converts the result to a single format and caches it in memory (1 minute for 1D, longer for longer ranges). API keys stay on the server.
+
+| Provider | Key | Notes |
+|---|---|---|
+| **Yahoo Finance** | None | Works out of the box and covers the real indexes, intraday and 5-year history. Unofficial: it can rate-limit or block, especially from cloud hosts. Turn it off with `YAHOO_ENABLED=false`. |
+| **Twelve Data** | `TWELVE_DATA_API_KEY` | Free key at twelvedata.com. The free plan allows about 800 requests a day and 8 a minute; the Overview asks for about 20 symbols at once, so the first load can hit the per-minute limit until the cache warms up. |
+| **Tiingo** | `TIINGO_API_KEY` | Free key at tiingo.com. Daily history for stocks and ETFs; intraday prices come from IEX. |
+
+Twelve Data and Tiingo don't include index levels on their free plans, so with those providers the indexes are shown through the ETF that tracks them, and the app says so ("via SPY"): SPY for the S&P 500, QQQ for the Nasdaq, DIA for the Dow and VIXY for the VIX.
+
+**Choosing a provider:**
+
+- `MARKET_PROVIDER` sets the server default: `auto` (default), `yahoo`, `twelvedata` or `tiingo`. `auto` tries Yahoo first, then each provider that has a key, symbol by symbol, until one returns data. Setting a provider here puts it first in the `auto` order.
+- Each user can override it in **Settings → Market data source**: Automatic, Yahoo Finance, Twelve Data, Tiingo (only those set up on the server can be picked), or Sample data.
+- If no live source returns data for a symbol, the app falls back to built-in sample prices where it has them and labels them "Sample data". The sign-in page preview always uses sample data.
+
+To add a key locally, put it in a `.env` file in the project root (it's git-ignored) or in `docker-compose.yml` under the `api` service:
+
+```sh
+TWELVE_DATA_API_KEY=your-key
+TIINGO_API_KEY=your-key
+MARKET_PROVIDER=auto
+```
 
 ## API
+
+Interactive docs: `/api/docs`.
 
 - `GET /api/health`
 - `POST /api/auth/register` with `{ "email", "password", "display_name" }` (password 8–128 characters)
@@ -36,13 +66,18 @@ For frontend-only work, run `npm install` then `npm run dev`. Start the API and 
 - `GET /api/auth/me`, `PATCH /api/auth/me` with `{ "display_name" }`
 - `POST /api/auth/password` with `{ "current_password", "new_password" }` (signs out other sessions)
 - `POST /api/auth/delete-account` with `{ "password" }`
-- `GET /api/watchlist` (signed in)
-- `POST /api/watchlist` with `{ "symbol": "NVDA", "company_name": "NVIDIA Corporation" }` (signed in)
-- `DELETE /api/watchlist/{symbol}` (signed in)
+- `GET /api/auth/activity`: your own recent sign-ins
+- `GET /api/watchlist`, `POST /api/watchlist` with `{ "symbol": "NVDA", "company_name": "NVIDIA Corporation" }`, `DELETE /api/watchlist/{symbol}`
+- `GET /api/market/series?symbols=AAPL,SPX&range=1D&provider=auto`: price history for up to 30 symbols. `range` is `1D`, `1W`, `1M`, `3M`, `1Y` or `5Y`; `provider` is `auto`, `yahoo`, `twelvedata` or `tiingo`. Returns `{ series: { SYMBOL: { source, proxy, name, prev_close, points: [[unix_seconds, price], …] } }, errors: { SYMBOL: message } }`.
+- `GET /api/market/providers`: which providers are set up on the server
 
-### Signing in
+Everything except health, register and login requires a signed-in session.
 
-- **Users** create an account at `/#/signup` and sign in at `/#/signin` with their email and password; opening any other page while signed out shows the same sign-in screen. Settings → Account shows their recent sign-ins (time, device, IP) and lets them change their password, sign out, or delete the account.
+Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/users?q=`, `GET /api/admin/events?user_id=&failed=true&limit=`, `PATCH /api/admin/users/{id}` with `{ "is_admin", "disabled" }`, `POST /api/admin/users/{id}/sign-out`.
+
+## Signing in
+
+- **Users** create an account at `/#/signup` and sign in at `/#/signin`. Settings → Account shows their recent sign-ins (time, device, IP) and lets them change their password, sign out, or delete the account.
 - **Admins** sign in at `/#/admin`. Admin accounts can't be created from the website. Create the first one from the server:
 
   ```sh
@@ -52,35 +87,48 @@ For frontend-only work, run `npm install` then `npm run dev`. Start the API and 
   ```
 
   The command asks for a password (or reads `ADMIN_PASSWORD`). If the email already has an account, it is given admin access and keeps its password. After that, admins can promote other users from the dashboard.
-- The admin dashboard shows totals (users, sign-ups, sign-ins, failed sign-ins, active sessions), every user with their last sign-in, sessions and watchlist size, and a sign-in activity log (sign-ups, successful and failed sign-ins with the reason, sign-outs, password changes, with device and IP). Admins can sign a user out everywhere, disable or re-enable an account, and grant or remove admin access. Admins can't disable or demote themselves, and the last admin can't delete their own account.
-
-Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/users?q=`, `GET /api/admin/events?user_id=&failed=true&limit=`, `PATCH /api/admin/users/{id}` with `{ "is_admin", "disabled" }`, `POST /api/admin/users/{id}/sign-out`. Users can read their own history at `GET /api/auth/activity`.
+- The admin dashboard shows totals (users, sign-ups, sign-ins, failed sign-ins, active sessions), every user with their last sign-in, sessions and watchlist size, and a sign-in activity log with device and IP. Admins can sign a user out everywhere, disable or re-enable an account, and grant or remove admin access. Admins can't disable or demote themselves, and the last admin can't delete their own account.
 
 ### Authentication
 
 - Passwords are hashed with salted scrypt (Python standard library); plain-text passwords are never stored or returned.
 - Signing in sets a `vantiv_session` cookie that is `HttpOnly` and `SameSite=Lax`. The database stores only a SHA-256 hash of the session token. Sessions last `SESSION_DAYS` (default 30).
 - Failed sign-ins are rate limited: 10 per email or 20 per client address in 15 minutes. The limiter is in memory, so it applies per API process.
-- Settings: set `COOKIE_SECURE=true` when serving over HTTPS. Set `TRUST_PROXY_HEADERS=true` only when the API sits behind a proxy that sets `X-Real-IP` (the Docker Compose nginx does).
-- Account events are stored in `login_events`. Deleting an account deletes its events too.
-- Accounts and watchlists use the new `users`, `auth_sessions`, `login_events` and `user_watchlist_items` tables, created automatically on startup (or on the first request). The old shared `watchlist_items` table is no longer used and is not migrated.
+- Set `COOKIE_SECURE=true` when serving over HTTPS. Set `TRUST_PROXY_HEADERS=true` only when the API sits behind a proxy that sets `X-Real-IP` (the Docker Compose nginx does). Both are on automatically on Vercel.
+- Accounts and watchlists use the `users`, `auth_sessions`, `login_events` and `user_watchlist_items` tables, created automatically on startup or on the first request. The old shared `watchlist_items` table is no longer used and is not migrated.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` (or `POSTGRES_URL`) | local Postgres | Any Postgres URL, including `postgres://…?sslmode=require` from Neon, Vercel or Supabase. SQLite (`sqlite+aiosqlite:///…`) works for testing. |
+| `MARKET_PROVIDER` | `auto` | Default market data source. |
+| `YAHOO_ENABLED` | `true` | Set to `false` to never call Yahoo Finance. |
+| `TWELVE_DATA_API_KEY` | empty | Enables Twelve Data. |
+| `TIINGO_API_KEY` | empty | Enables Tiingo. |
+| `SESSION_DAYS` | `30` | How long a sign-in lasts. |
+| `COOKIE_SECURE` | `false` (`true` on Vercel) | Only send the session cookie over HTTPS. |
+| `TRUST_PROXY_HEADERS` | `false` (`true` on Vercel) | Use `X-Real-IP` for rate limiting. |
+| `REDIS_URL` | empty | Optional; only the health check uses it. |
+| `CORS_ORIGINS` | `http://localhost:5173` | Only needed if the frontend is served from a different origin than the API. |
 
 ## Deploy to Vercel
 
 The repo is ready to import into Vercel as-is: the Vite frontend is built to static files, and the FastAPI backend runs as a single Python function (`api/index.py`) that `vercel.json` routes every `/api/*` request to. Both are served from the same domain, so no CORS setup is needed.
 
 1. **Import the repo** at vercel.com → Add New → Project, and pick this GitHub repository. The settings in `vercel.json` are picked up automatically; don't override the build command or output directory.
-2. **Add a Postgres database.** In the project, open Storage → Create → **Neon** (Postgres) and connect it to the project. This sets `DATABASE_URL` (or `POSTGRES_URL`) for you. Any hosted Postgres works; set `DATABASE_URL` to its connection string yourself. Plain `postgres://…?sslmode=require` URLs are fine.
-3. **Deploy.** The tables are created on the first request.
-4. **Create your admin account** from your own machine, pointed at the same database (copy the connection string from the Neon dashboard):
+2. **Add a Postgres database.** In the project, open Storage → Create → **Neon** (Postgres) and connect it to the project. This sets `DATABASE_URL` (or `POSTGRES_URL`) for you. Any hosted Postgres works; set `DATABASE_URL` to its connection string yourself.
+3. **Add market data keys (recommended).** Yahoo Finance often rate-limits Vercel's servers, so add `TWELVE_DATA_API_KEY` and/or `TIINGO_API_KEY` under Settings → Environment Variables. With `MARKET_PROVIDER=auto`, they're used whenever Yahoo fails. Redeploy after adding variables.
+4. **Deploy.** The tables are created on the first request.
+5. **Create your admin account** from your own machine, pointed at the same database (copy the connection string from the Neon dashboard):
 
    ```bash
    pip install -r requirements.txt
    DATABASE_URL="postgres://…" python -m backend.manage create-admin you@example.com --name "Your name"
    ```
 
-On Vercel the API automatically sends the session cookie only over HTTPS (`COOKIE_SECURE`), trusts Vercel's `X-Real-IP` header for rate limiting (`TRUST_PROXY_HEADERS`), and opens a fresh database connection per request. Redis isn't needed there; set `REDIS_URL` only if you want the health check to include it. Because functions run as separate short-lived instances, the sign-in rate limit is enforced per instance, which is weaker than on a single server.
+On Vercel the API automatically sends the session cookie only over HTTPS, trusts Vercel's `X-Real-IP` header for rate limiting, and opens a fresh database connection per request. Redis isn't needed there. Because functions run as separate short-lived instances, the sign-in rate limit and the market data cache are per instance, so they're weaker than on a single server.
 
 ## Stack
 
-React, TypeScript, Tailwind CSS, Python, FastAPI, PostgreSQL, Redis, and Docker.
+React 18, TypeScript, Vite, Python, FastAPI, SQLAlchemy, PostgreSQL, and Docker. Market data from Yahoo Finance, Twelve Data or Tiingo.

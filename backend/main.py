@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.admin import router as admin_router
 from backend.auth import current_user, router as auth_router
+from backend.market import router as market_router
 from backend.config import settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -21,10 +22,11 @@ async def lifespan(_: FastAPI):
     yield
     await engine.dispose()
 
-app = FastAPI(title='VANTIV API', description='AI-powered market intelligence API', version='0.2.0', lifespan=lifespan)
+app = FastAPI(title='VANTIV API', description='VANTIV market data, accounts and watchlists', version='0.3.0', lifespan=lifespan, docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.cors_origins.split(',')], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(market_router)
 
 @app.get('/api/health')
 async def health():

@@ -227,7 +227,7 @@ function AddSymbolDialog({ existing, onClose, onSubmit }: { existing: string[]; 
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={known?.name ?? 'e.g. NVIDIA Corporation'} maxLength={120} />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {!error && symbol && !known && SYMBOL_PATTERN.test(symbol) && <p className="form-hint">No sample prices for {symbol}. It will be listed without price data.</p>}
+      {!error && symbol && !known && SYMBOL_PATTERN.test(symbol) && <p className="form-hint">Prices for {symbol} are looked up from the market data source. If the ticker doesn’t exist, it’s listed without prices.</p>}
       <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary" disabled={!symbol || busy}>{busy ? 'Adding…' : 'Add to watchlist'}</button></div>
     </form>
   </div>
