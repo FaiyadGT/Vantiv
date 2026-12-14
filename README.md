@@ -6,7 +6,9 @@ VANTIV is a market dashboard and investing course in one app: a watchlist and ch
 
 VANTIV is for learning. Prices can be delayed and nothing in the app is investment advice.
 
-## Run it
+**Live site: <https://vantiv.vercel.app>** (create an account to get in). API docs: <https://vantiv.vercel.app/api/docs>.
+
+## Run it locally
 
 With Docker Desktop running:
 
@@ -14,7 +16,7 @@ With Docker Desktop running:
 docker compose up --build
 ```
 
-Open <http://localhost:5173> and create an account. The API is at <http://localhost:8000>, with interactive docs at <http://localhost:8000/api/docs>.
+Then open <http://localhost:5173> on your own machine and create an account. The local API is at <http://localhost:8000>, with docs at <http://localhost:8000/api/docs>. (These addresses only work on the computer running the project; the public site is <https://vantiv.vercel.app>.)
 
 For frontend work without Docker, run `npm install` then `npm run dev`, and start the API separately (`pip install -r requirements.txt`, then `uvicorn backend.main:app --port 8000`). The Vite dev server proxies `/api` to `http://localhost:8000`; set `API_PROXY_TARGET` to point it elsewhere.
 
@@ -57,7 +59,7 @@ MARKET_PROVIDER=auto
 
 ## API
 
-Interactive docs: `/api/docs`.
+Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a local copy). All paths below are relative to <https://vantiv.vercel.app>.
 
 - `GET /api/health`
 - `POST /api/auth/register` with `{ "email", "password", "display_name" }` (password 8–128 characters)
@@ -114,7 +116,7 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 
 ## Deploy to Vercel
 
-The repo is ready to import into Vercel as-is: the Vite frontend is built to static files, and the FastAPI backend runs as a single Python function (`api/index.py`) that `vercel.json` routes every `/api/*` request to. Both are served from the same domain, so no CORS setup is needed.
+The live deployment is <https://vantiv.vercel.app>. The repo is ready to import into Vercel as-is: the Vite frontend is built to static files, and the FastAPI backend runs as a single Python function (`api/index.py`) that `vercel.json` routes every `/api/*` request to. Both are served from the same domain, so no CORS setup is needed.
 
 1. **Import the repo** at vercel.com → Add New → Project, and pick this GitHub repository. The settings in `vercel.json` are picked up automatically; don't override the build command or output directory.
 2. **Add a Postgres database.** In the project, open Storage → Create → **Neon** (Postgres) and connect it to the project. This sets `DATABASE_URL` (or `POSTGRES_URL`) for you. Any hosted Postgres works; set `DATABASE_URL` to its connection string yourself.
@@ -126,6 +128,8 @@ The repo is ready to import into Vercel as-is: the Vite frontend is built to sta
    pip install -r requirements.txt
    DATABASE_URL="postgres://…" python -m backend.manage create-admin you@example.com --name "Your name"
    ```
+
+**If the site says "Can't reach VANTIV":** the sign-in screen now shows the reason underneath. "No database is connected" means step 2 is missing. If <https://vantiv.vercel.app/api/health> shows Vercel's own "NOT_FOUND" page, the deployment is from a commit without the API: check under Settings → Git that the project is connected to this repository's `main` branch, then redeploy the latest commit.
 
 On Vercel the API automatically sends the session cookie only over HTTPS, trusts Vercel's `X-Real-IP` header for rate limiting, and opens a fresh database connection per request. Redis isn't needed there. Because functions run as separate short-lived instances, the sign-in rate limit and the market data cache are per instance, so they're weaker than on a single server.
 

@@ -40,16 +40,21 @@ const OFFLINE = 'Can’t reach the VANTIV API right now. Check that it is runnin
 
 export function useAuth() {
   const [status, setStatus] = useState<AuthStatus>('loading')
+  const [problem, setProblem] = useState('')
   const [user, setUser] = useState<User | null>(null)
 
   const refresh = useCallback(async () => {
     try {
       const { response, data } = await call('me', 'GET')
-      if (response.ok) { setUser(data as User); setStatus('signed-in') }
-      else if (response.status === 401) { setUser(null); setStatus('signed-out') }
-      else { setUser(null); setStatus('unavailable') }
+      const detail = (data as { detail?: unknown } | null)?.detail
+      if (response.ok) { setUser(data as User); setStatus('signed-in'); setProblem('') }
+      else if (response.status === 401) { setUser(null); setStatus('signed-out'); setProblem('') }
+      else {
+        setUser(null); setStatus('unavailable')
+        setProblem(typeof detail === 'string' ? detail : `The API answered with an error (${response.status}${response.status === 404 ? ', so the API may not be deployed' : ''}).`)
+      }
     } catch {
-      setUser(null); setStatus('unavailable')
+      setUser(null); setStatus('unavailable'); setProblem('The API could not be reached. Check that it is running.')
     }
   }, [])
 
@@ -61,7 +66,7 @@ export function useAuth() {
       const { response, data } = await call(path, method, body)
       if (response.ok) { onOk(data); return { ok: true, message: '' } }
       if (response.status === 401 && path !== 'login') { setUser(null); setStatus('signed-out') }
-      if (response.status >= 500) return { ok: false, message: OFFLINE }
+      if (response.status >= 500) { const detail = (data as { detail?: unknown } | null)?.detail; return { ok: false, message: response.status === 503 && typeof detail === 'string' ? detail : OFFLINE } }
       return { ok: false, message: describe((data as { detail?: unknown } | null)?.detail, fallback) }
     } catch {
       return { ok: false, message: OFFLINE }
@@ -83,5 +88,5 @@ export function useAuth() {
   const deleteAccount = useCallback((password: string) =>
     run('delete-account', 'POST', { password }, 'Could not delete the account.', () => { setUser(null); setStatus('signed-out') }), [run])
 
-  return { status, user, refresh, signIn, signUp, signOut, updateName, changePassword, deleteAccount }
+  return { status, user, problem, refresh, signIn, signUp, signOut, updateName, changePassword, deleteAccount }
 }

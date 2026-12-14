@@ -81,7 +81,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
         </div>}
 
         {unavailable && <div className="notice" role="status">
-          <p><b>Can’t reach VANTIV right now.</b> The service isn’t responding, so signing in is unavailable. Check that the API is running, then try again.</p>
+          <p><b>Can’t reach VANTIV right now.</b> {auth.problem || 'The service isn’t responding, so signing in is unavailable. Check that the API is running, then try again.'}</p>
           <button type="button" className="btn btn-sm" onClick={() => void auth.refresh()}><RefreshCw size={13} /> Try again</button>
         </div>}
 

@@ -28,4 +28,17 @@ class Settings(BaseSettings):
     tiingo_api_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
-settings = Settings()
+def _database_from_env() -> str | None:
+    """Vercel storage integrations can add a prefix (e.g. STORAGE_DATABASE_URL). Accept those too."""
+    for name in ("DATABASE_URL", "POSTGRES_URL"):
+        if os.getenv(name):
+            return os.environ[name]
+    for name, value in sorted(os.environ.items()):
+        if value and (name.endswith("_DATABASE_URL") or name.endswith("_POSTGRES_URL")) and value.startswith(("postgres://", "postgresql")):
+            return value
+    return None
+
+DATABASE_FROM_ENV = _database_from_env()
+settings = Settings(**({"database_url": DATABASE_FROM_ENV} if DATABASE_FROM_ENV else {}))
+# On Vercel there is no local Postgres, so a missing variable is a setup problem worth naming.
+DATABASE_MISSING = ON_VERCEL and not DATABASE_FROM_ENV

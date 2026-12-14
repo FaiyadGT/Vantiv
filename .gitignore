@@ -13,3 +13,4 @@ data/*.sqlite-wal
 # Leftover files from the superseded nonprofit-site scaffold.
 /server.js
 /public/
+.vercel

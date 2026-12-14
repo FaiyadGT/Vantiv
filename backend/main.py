@@ -1,14 +1,15 @@
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.admin import router as admin_router
 from backend.auth import current_user, router as auth_router
 from backend.market import router as market_router
-from backend.config import settings
+from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
 from backend.schemas import WatchlistCreate, WatchlistRead
@@ -24,6 +25,19 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title='VANTIV API', description='VANTIV market data, accounts and watchlists', version='0.3.0', lifespan=lifespan, docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.cors_origins.split(',')], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
+NO_DATABASE = 'No database is connected. In Vercel, open Storage, create a Postgres (Neon) database, connect it to this project, then redeploy.'
+
+def database_problem(error: Exception) -> str:
+    if DATABASE_MISSING:
+        return NO_DATABASE
+    return f'The database is not reachable ({type(getattr(error, "orig", None) or error).__name__}). Check DATABASE_URL and that the database is running.'
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(DBAPIError)
+@app.exception_handler(OSError)
+async def database_unavailable(_: Request, error: Exception):
+    return JSONResponse(status_code=503, content={'detail': database_problem(error)})
+
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(market_router)
@@ -31,12 +45,14 @@ app.include_router(market_router)
 @app.get('/api/health')
 async def health():
     services = {'api': 'ok'}
+    problem = None
     try:
         async with engine.connect() as connection:
             await connection.exec_driver_sql('SELECT 1')
         services['database'] = 'ok'
-    except Exception:
+    except Exception as error:
         services['database'] = 'unavailable'
+        problem = database_problem(error)
     if settings.redis_url:
         redis = Redis.from_url(settings.redis_url, socket_connect_timeout=1)
         try:
@@ -46,7 +62,10 @@ async def health():
             services['redis'] = 'unavailable'
         finally:
             await redis.aclose()
-    return {'status': 'ok' if all(value == 'ok' for value in services.values()) else 'degraded', 'services': services}
+    body = {'status': 'ok' if all(value == 'ok' for value in services.values()) else 'degraded', 'services': services}
+    if problem:
+        body['problem'] = problem
+    return body
 
 @app.get('/api/watchlist', response_model=list[WatchlistRead])
 async def list_watchlist(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
