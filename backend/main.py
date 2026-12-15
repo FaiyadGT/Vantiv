@@ -11,6 +11,7 @@ from backend.auth import current_user, router as auth_router
 from backend.market import router as market_router
 from backend.progress import router as progress_router
 from backend.reset import router as reset_router
+from backend.paper import router as paper_router
 from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -45,6 +46,7 @@ app.include_router(admin_router)
 app.include_router(market_router)
 app.include_router(progress_router)
 app.include_router(reset_router)
+app.include_router(paper_router)
 
 @app.get('/api/health')
 async def health():

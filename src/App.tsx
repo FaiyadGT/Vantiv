@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CircleHelp, LayoutGrid, List, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
+import { BookOpen, CandlestickChart, CircleHelp, LayoutGrid, List, NotebookPen, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { Overview } from './pages/Overview'
 import { Watchlist } from './pages/Watchlist'
@@ -8,6 +8,8 @@ import { Settings } from './pages/Settings'
 import { Help } from './pages/Help'
 import { Login, Splash } from './pages/Login'
 import { Admin } from './pages/Admin'
+import { Trade } from './pages/Trade'
+import { Journal } from './pages/Journal'
 import { lessons, topics } from './content'
 import { defaultWatchlist, findInstrument, marketStatus, stocks } from './lib/market'
 import { initials, useAuth } from './lib/auth'
@@ -20,9 +22,11 @@ import type { Level } from './content'
 const nav: { page: Page; label: string; icon: typeof LayoutGrid }[] = [
   { page: 'overview', label: 'Overview', icon: LayoutGrid },
   { page: 'watchlist', label: 'Watchlist', icon: List },
+  { page: 'trade', label: 'Paper trading', icon: CandlestickChart },
+  { page: 'journal', label: 'Journal', icon: NotebookPen },
   { page: 'learn', label: 'Learn', icon: BookOpen },
 ]
-const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password' }
+const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', trade: 'Paper trading', journal: 'Trade journal', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password' }
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Toast = { id: number; message: string; action?: { label: string; run: () => void } }
@@ -120,6 +124,7 @@ export default function App() {
       { id: 'go-help', group: 'Pages', label: 'Help', run: () => navigate('help') },
       ...(auth.user?.is_admin ? [{ id: 'go-admin', group: 'Pages', label: 'Admin', keywords: 'users sign-ins activity', run: () => navigate('admin') }] : []),
       { id: 'add', group: 'Actions', label: 'Add symbol to watchlist…', run: () => setAddOpen(true) },
+      { id: 'trade', group: 'Actions', label: 'Place a paper trade…', keywords: 'buy sell order practice simulated', run: () => navigate('trade') },
       ...(auth.status === 'signed-in'
         ? [{ id: 'signout', group: 'Actions', label: 'Sign out', keywords: 'log out account', run: signOut }]
         : [{ id: 'signin', group: 'Actions', label: 'Sign in', keywords: 'log in account', run: () => navigate('signin') },
@@ -128,6 +133,7 @@ export default function App() {
       ...lessons.map((l) => ({ id: `lesson-${l.id}`, group: 'Lessons', label: l.title, hint: topics.find((t) => t.id === l.path)?.name, keywords: l.description, searchOnly: true, run: () => navigate('learn', l.id) })),
       ...topics.map((t) => ({ id: `test-${t.id}`, group: 'Lessons', label: `${t.name}: section test`, hint: '30 questions', keywords: 'quiz exam test', searchOnly: true, run: () => navigate('learn', `test-${t.id}`) })),
       ...stocks.map((s) => ({ id: `sym-${s.symbol}`, group: 'Symbols', label: `${s.symbol}  ${s.name}`, hint: watched.has(s.symbol) ? 'On watchlist' : 'View chart', searchOnly: true, run: () => navigate('overview', s.symbol) })),
+      ...stocks.map((s) => ({ id: `trade-${s.symbol}`, group: 'Symbols', label: `Trade ${s.symbol}`, hint: 'Paper trading', keywords: `buy sell ${s.name}`, searchOnly: true, run: () => navigate('trade', s.symbol) })),
     ]
   }, [watch.items, theme, toggleTheme, auth.status, signOut])
 
@@ -192,7 +198,9 @@ export default function App() {
         {route.page === 'watchlist' && <Watchlist items={watch.items} mode={watch.mode} onOpenAdd={() => setAddOpen(true)} onRemove={removeSymbol}
           onAddDefaults={() => { void (async () => { for (const s of [...defaultWatchlist].reverse()) await watch.add(s) })() }} />}
         {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} results={progress.results} onResult={progress.recordResult}
-          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} />}
+          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} />}
+        {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} />}
+        {route.page === 'journal' && <Journal notify={notify} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
         {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
           health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}

@@ -1,5 +1,6 @@
-import { ArrowRight, Check, Info, Plus, Radio } from 'lucide-react'
+import { ArrowRight, CandlestickChart, Check, Info, Plus, Radio } from 'lucide-react'
 import { PriceChart, Sparkline } from '../components/Chart'
+import { News } from '../components/News'
 import { fmtChange, fmtPct, fmtPrice, indices, rangeLabel, ranges, stocks, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, type WatchItem } from '../lib/hooks'
@@ -75,6 +76,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
             {instrument.kind === 'stock' && (watched.has(instrument.symbol)
               ? <span className="chip"><Check size={13} /> On watchlist</span>
               : <button className="btn btn-sm" onClick={() => onAdd(instrument.symbol)}><Plus size={14} /> Watch</button>)}
+            {instrument.kind === 'stock' && <a className="btn btn-sm" href={`#/trade/${instrument.symbol}`} title={`Paper trade ${instrument.symbol}`}><CandlestickChart size={14} /> Trade</a>}
             <div className="segmented" role="group" aria-label="Time range">
               {ranges.map((r) => <button key={r} aria-pressed={r === range} className={r === range ? 'on' : ''} onClick={() => setRange(r)}>{r}</button>)}
             </div>
@@ -82,6 +84,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
         </div>
         {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${instrument.symbol}.` : ''}</div>}
+        <News symbol={data?.proxy ?? instrument.symbol} count={4} title="In the news" />
       </section>
 
       <section className="card list-card">

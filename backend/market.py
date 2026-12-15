@@ -329,3 +329,46 @@ async def series(response: Response, symbols: str = Query(..., max_length=400), 
     found, errors = await load(wanted, range, provider)
     response.headers['Cache-Control'] = f'private, max-age={min(TTL[range], 300)}'
     return {'range': range, 'series': found, 'errors': errors}
+
+
+# ---------- news ----------
+
+_news_cache: dict[str, tuple[float, list[dict]]] = {}
+NEWS_TTL = 600
+
+
+async def yahoo_news(client: httpx.AsyncClient, symbol: str, count: int) -> list[dict]:
+    query = YAHOO_INDEX.get(symbol, symbol.replace('.', '-'))
+    response = await client.get('https://query1.finance.yahoo.com/v1/finance/search',
+                                params={'q': query, 'quotesCount': 0, 'newsCount': count, 'enableFuzzyQuery': 'false'},
+                                headers={'User-Agent': BROWSER_UA, 'Accept': 'application/json'})
+    response.raise_for_status()
+    items = []
+    for item in response.json().get('news') or []:
+        link = item.get('link') or ''
+        if not item.get('title') or not link.startswith(('https://', 'http://')):
+            continue
+        items.append({'title': item['title'], 'publisher': item.get('publisher') or '', 'url': link,
+                      'published_at': item.get('providerPublishTime'), 'tickers': (item.get('relatedTickers') or [])[:6]})
+    return items
+
+
+@router.get('/news')
+async def news(response: Response, symbol: str = Query(..., max_length=12), count: int = Query(8, ge=1, le=20), _: User = Depends(current_user)):
+    symbol = symbol.strip().upper()
+    if not SYMBOL.match(symbol):
+        raise HTTPException(status_code=422, detail='Invalid symbol.')
+    hit = _news_cache.get(symbol)
+    if hit and hit[0] > time.monotonic():
+        items = hit[1]
+    else:
+        if not settings.yahoo_enabled:
+            return {'symbol': symbol, 'items': [], 'error': 'News comes from Yahoo Finance, which is turned off on this server.'}
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
+                items = await yahoo_news(client, symbol, 20)
+        except Exception as error:  # noqa: BLE001
+            return {'symbol': symbol, 'items': [], 'error': f'News is unavailable right now ({describe(error)}).'}
+        _news_cache[symbol] = (time.monotonic() + NEWS_TTL, items)
+    response.headers['Cache-Control'] = 'private, max-age=300'
+    return {'symbol': symbol, 'items': items[:count], 'source': 'Yahoo Finance'}

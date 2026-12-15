@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, false, func
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.database import Base
 
@@ -87,3 +87,43 @@ class PasswordReset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class PaperAccount(Base):
+    """A simulated brokerage account with virtual cash."""
+    __tablename__ = 'paper_accounts'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    cash: Mapped[float] = mapped_column(Float)
+    starting_cash: Mapped[float] = mapped_column(Float)
+    resets: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class PaperOrder(Base):
+    """A simulated order and, once filled, the trade, together with its journal entry."""
+    __tablename__ = 'paper_orders'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    qty: Mapped[int] = mapped_column(Integer)
+    order_type: Mapped[str] = mapped_column(String(6))  # market | limit
+    limit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), index=True)  # pending | filled | cancelled | rejected
+    status_note: Mapped[str] = mapped_column(String(200), default='')
+    fill_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_source: Mapped[str] = mapped_column(String(20), default='')
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)  # sells: profit vs average cost
+    avg_cost: Mapped[float | None] = mapped_column(Float, nullable=True)  # sells: average cost of the shares sold
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    filled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    account_epoch: Mapped[int] = mapped_column(Integer, default=0)  # which reset of the account this belongs to
+    # Journal: the plan when placing the order, and the review afterwards.
+    setup: Mapped[str] = mapped_column(String(30), default='')
+    thesis: Mapped[str] = mapped_column(String(1000), default='')
+    stop_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    target_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1-5
+    review: Mapped[str] = mapped_column(String(2000), default='')
+    mistakes: Mapped[list] = mapped_column(JSON, default=list)
+    grade: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1-5, how well the plan was followed
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

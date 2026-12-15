@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChe
 import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../content'
 import type { QuizQuestion } from '../quizQuestions'
 import { navigate } from '../lib/hooks'
+import { LessonChart } from '../components/LessonChart'
 import { sectionQuizId, type QuizKind, type QuizRecord } from '../lib/progress'
 
 const QUIZ_MIX = { easy: 2, medium: 2, hard: 1 } as const
@@ -52,9 +53,10 @@ type Props = {
   lessonId?: string; completed: string[]; onComplete: (id: string) => void
   results: Record<string, QuizRecord>; onResult: (quizId: string, kind: QuizKind, score: number, total: number) => void
   level: Level | 'All'; onLevel: (level: Level | 'All') => void
+  watched: string[]; onWatch: (symbol: string) => void
 }
 
-export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel }: Props) {
+export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel, watched, onWatch }: Props) {
   const [query, setQuery] = useState('')
   const bestScores: Record<string, number> = {}
   for (const t of topics) { const r = results[sectionQuizId(t.id)]; if (r) bestScores[t.id] = r.best }
@@ -108,7 +110,7 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
         </div>)}
       </aside>
 
-      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} />
+      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} />
         : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
         : <section className="card lesson-intro">
           <h2>Pick a lesson to begin</h2>
@@ -138,7 +140,7 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
   </div>
 }
 
-function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void; record?: QuizRecord; onScore: (score: number, total: number) => void }) {
+function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore, watched, onWatch }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void; record?: QuizRecord; onScore: (score: number, total: number) => void; watched: string[]; onWatch: (symbol: string) => void }) {
   const prereqs = (lesson.prereqs ?? []).map((id) => lessons.find((l) => l.id === id)).filter((l): l is Lesson => Boolean(l))
   const index = lessons.findIndex((l) => l.id === lesson.id)
   const prev = lessons[index - 1], next = lessons[index + 1]
@@ -154,6 +156,8 @@ function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore 
     {lesson.sections.map((section) => <section key={section.heading} className="lesson-section"><h3>{section.heading}</h3><p>{section.body}</p>
       {section.example && <div className="worked-example"><span>Worked example</span><ul>{section.example.map((line) => <li key={line}>{line}</li>)}</ul></div>}
     </section>)}
+
+    <LessonChart lessonId={lesson.id} watched={watched} onWatch={onWatch} />
 
     <aside className="takeaways"><h3>Key points</h3><ul>{lesson.takeaways.map((t) => <li key={t}>{t}</li>)}</ul></aside>
 

@@ -26,6 +26,9 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Overview:** S&P 500, Nasdaq, Dow and VIX, a price chart for any index or ticker with 1D / 1W / 1M / 3M / 1Y / 5Y ranges, your watchlist, and the day's biggest moves among 14 large caps.
 - **Watchlist:** add any US-listed stock or ETF ticker, see price, today's change and a one-month trend, then sort, filter, or undo a removal. Saved to your account.
 - **Real market data** from Yahoo Finance, Twelve Data or Tiingo, switchable per server and per user (see [Market data](#market-data)).
+- **Paper trading:** practice with a simulated account (start with $10k, $25k, $100k or $1M of virtual cash) at real market prices. Market and limit orders, buy and sell, positions with average cost and unrealized P&L, open orders you can cancel, order history and a reset that starts over. Fills use the server's latest price, limit orders fill once the price reaches them, and there's no short selling or margin.
+- **Trade journal:** every ticket has an optional trade plan (setup, why you're trading, stop, target, confidence) with a live reward:risk readout. The Journal page shows win rate, realized P&L, average win and loss, profit factor, expectancy, a cumulative P&L curve, results by setup, how often each mistake happens and what it cost, and plain-language insights. You can review any trade afterwards: what happened, which mistakes you made, and how well you followed the plan. Trades from before an account reset stay in the journal.
+- **Market context:** each lesson ends with "On a real chart", which shows two or three real tickers that illustrate the idea, with a note on what to look for, a live chart, recent headlines and a link to practise the idea in paper trading. The Overview and paper trading pages also show recent headlines for the selected ticker.
 - **Learn:** 21 lessons in 8 topics (investing basics, ETFs, trading, company research, valuation, portfolio, bonds, options). Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
 - **Everything is saved to your account**, so it follows you to any device: watchlist, display name, completed lessons, every lesson quiz and section test score (best, latest and number of attempts), and preferences (theme, chart range, Learn level filter, market data source). Changes made while the server can't be reached are kept in the browser and sent when it's back. Progress from before accounts stored it is merged in on first sign-in.
 - **Accounts:** sign up, sign in, sign out everywhere, change password, **reset a forgotten password** (by email, or with a link from an admin), delete account, and a list of your recent sign-ins.
@@ -68,7 +71,7 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `POST /api/auth/logout`
 - `GET /api/auth/me`, `PATCH /api/auth/me` with `{ "display_name" }`
 - `POST /api/auth/password` with `{ "current_password", "new_password" }` (signs out other sessions)
-- `POST /api/auth/delete-account` with `{ "password" }` (also deletes the account's watchlist, progress and settings)
+- `POST /api/auth/delete-account` with `{ "password" }` (also deletes the account's watchlist, progress, settings, paper account and journal)
 - `POST /api/auth/forgot` with `{ "email" }`: emails a reset link if email is set up (same answer whether or not the account exists; 3 per email per hour)
 - `GET /api/auth/reset/{token}`: whether a reset link is still valid; `POST /api/auth/reset` with `{ "token", "password" }`: sets the new password, signs out every other session and signs in
 - `GET /api/progress`: completed lessons, quiz results and settings
@@ -77,6 +80,12 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `GET /api/watchlist`, `POST /api/watchlist` with `{ "symbol": "NVDA", "company_name": "NVIDIA Corporation" }`, `DELETE /api/watchlist/{symbol}`
 - `GET /api/market/series?symbols=AAPL,SPX&range=1D&provider=auto`: price history for up to 30 symbols. `range` is `1D`, `1W`, `1M`, `3M`, `1Y` or `5Y`; `provider` is `auto`, `yahoo`, `twelvedata` or `tiingo`. Returns `{ series: { SYMBOL: { source, proxy, name, prev_close, points: [[unix_seconds, price], …] } }, errors: { SYMBOL: message } }`.
 - `GET /api/market/providers`: which providers are set up on the server
+- `GET /api/market/news?symbol=AAPL&count=6`: recent headlines from Yahoo Finance (`{ items: [{ title, publisher, url, published_at, tickers }] }`), cached for 10 minutes
+- `GET /api/paper`: the paper account (cash, equity, total and today's P&L), positions, this account's orders, and the allowed setups, mistakes and starting balances. Open limit orders that the price has reached fill when this is loaded.
+- `POST /api/paper/orders` with `{ "symbol", "side": "buy" | "sell", "qty", "order_type": "market" | "limit", "limit_price", "setup", "thesis", "stop_price", "target_price", "confidence" }`, `POST /api/paper/orders/{id}/cancel`
+- `PATCH /api/paper/orders/{id}/journal` with any of `{ "setup", "thesis", "stop_price", "target_price", "confidence", "review", "mistakes", "grade" }`
+- `GET /api/paper/journal`: every filled trade, including those from before a reset (`current_account: false`)
+- `POST /api/paper/reset` with `{ "starting_cash" }` (10000, 25000, 100000 or 1000000)
 
 Everything except health, register and login requires a signed-in session.
 
