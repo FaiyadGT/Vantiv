@@ -499,6 +499,16 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-s
 .login-alt { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-3); text-align: center; }
 .login-alt a { color: var(--text); font-weight: 500; }
 .login-alt a:hover { color: var(--accent); text-decoration: underline; }
+.field-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.field-link { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.field-link:hover { color: var(--accent); text-decoration: underline; }
+.login-panel .notice.ok { border-color: color-mix(in srgb, var(--up) 40%, var(--border)); }
+.login-panel .notice.ok svg { color: var(--up); vertical-align: -3px; }
+.login-alt .link-btn { display: inline-flex; align-items: center; gap: 5px; text-align: center; font-weight: 500; }
+.reset-notice { margin: 0 20px 18px; }
+.reset-notice svg { vertical-align: -2px; }
+.reset-link { display: flex; gap: 8px; margin-top: 8px; }
+.reset-link input { font-family: var(--mono); font-size: 12px; }
 .login-legal { text-align: center; font-size: 12px; color: var(--text-3); }
 .mobile-only { display: none; }
 @media (max-width: 1100px) { .login-aside { padding: 36px 40px 28px; } .login-pitch h1 { font-size: 36px; } }

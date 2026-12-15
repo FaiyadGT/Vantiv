@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ArrowRight, BookOpen, Eye, EyeOff, KeyRound, Lock, Mail, Moon, RefreshCw, ShieldCheck, Sun, User } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, Eye, EyeOff, KeyRound, Lock, Mail, Moon, RefreshCw, ShieldCheck, Sun, User } from 'lucide-react'
 import { Sparkline } from '../components/Chart'
 import { lessons, topics } from '../content'
 import type { Auth } from '../lib/auth'
@@ -17,6 +17,7 @@ type Props = {
 /** Full-screen sign-in shown to anyone who isn't signed in. Nothing else in the app renders until they are. */
 export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
   const admin = route.page === 'admin'
+  const [forgot, setForgot] = useState(false)
   const [mode, setMode] = useState<'signin' | 'signup'>(route.page === 'signup' ? 'signup' : 'signin')
   const signup = !admin && mode === 'signup'
   const [name, setName] = useState('')
@@ -69,7 +70,9 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
         <button className="icon-btn" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={onToggleTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
       </div>
 
-      <div className="login-panel">
+      {route.page === 'reset' ? <ResetPanel auth={auth} token={route.param ?? ''} notify={notify} />
+      : forgot ? <ForgotPanel auth={auth} initialEmail={email} onBack={() => setForgot(false)} />
+      : <div className="login-panel">
         <div className="login-mark">{admin ? <ShieldCheck size={20} /> : <Logo />}</div>
         {admin && <span className="auth-badge"><ShieldCheck size={14} /> Admin</span>}
         <h2>{title}</h2>
@@ -97,7 +100,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
                 required autoFocus maxLength={254} placeholder="you@example.com" aria-invalid={Boolean(error)} />
             </span>
           </label>
-          <label className="field">Password
+          <label className="field"><span className="field-row">Password{!signup && <button type="button" className="field-link" onClick={() => { setForgot(true); setError('') }}>Forgot password?</button>}</span>
             <span className="password-field input-icon"><KeyRound size={16} />
               <input className="input" type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError('') }}
                 autoComplete={signup ? 'new-password' : 'current-password'} required maxLength={128} placeholder={signup ? 'At least 8 characters' : 'Your password'}
@@ -115,9 +118,99 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
         <p className="login-alt">{admin
           ? <>Not an admin? <a href="#/signin">Go to the regular sign-in</a></>
           : <>Administrator? <a href="#/admin">Admin sign in</a></>}</p>
-      </div>
+      </div>}
       <p className="login-legal">VANTIV is for learning. The preview uses sample data; after sign-in, prices come from live market data and may be delayed.</p>
     </main>
+  </div>
+}
+
+/** Ask for a reset email, or explain how to get a reset link when email isn't set up. */
+function ForgotPanel({ auth, initialEmail, onBack }: { auth: Auth; initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState<{ message: string; email?: boolean } | null>(null)
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true); setError('')
+    const result = await auth.forgotPassword(email)
+    setBusy(false)
+    if (result.ok) setDone({ message: result.message, email: result.email })
+    else setError(result.message)
+  }
+  return <div className="login-panel">
+    <div className="login-mark"><KeyRound size={20} /></div>
+    <h2>Reset your password</h2>
+    <p className="login-sub">Enter your account email and we’ll send you a link to choose a new password.</p>
+    {done
+      ? <div className={`notice ${done.email ? 'ok' : ''}`} role="status"><p>{done.email ? <><CircleCheck size={15} /> </> : null}{done.message}</p></div>
+      : <form className="auth-form" onSubmit={submit} noValidate>
+        <label className="field">Email
+          <span className="input-icon"><Mail size={16} />
+            <input className="input" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError('') }} autoComplete="email" required autoFocus maxLength={254} placeholder="you@example.com" />
+          </span>
+        </label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button type="submit" className="btn btn-primary auth-submit" disabled={busy || !email}>
+          {busy ? <><span className="spinner" aria-hidden="true" />Sending…</> : <>Send reset link <ArrowRight size={15} /></>}
+        </button>
+      </form>}
+    <p className="login-alt"><button type="button" className="link-btn" onClick={onBack}><ArrowLeft size={13} /> Back to sign in</button></p>
+  </div>
+}
+
+/** Opened from a reset link (#/reset/<token>): choose a new password, then you're signed in. */
+function ResetPanel({ auth, token, notify }: { auth: Auth; token: string; notify: (message: string) => void }) {
+  const [check, setCheck] = useState<{ valid: boolean; email?: string } | null | undefined>(undefined)
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const { checkReset } = auth
+  useEffect(() => { let live = true; void checkReset(token).then((r) => { if (live) setCheck(r) }); return () => { live = false } }, [checkReset, token])
+  const mismatch = confirm.length > 0 && confirm !== password
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (password !== confirm) { setError('The passwords don’t match.'); return }
+    setBusy(true); setError('')
+    const result = await auth.resetPassword(token, password)
+    setBusy(false)
+    if (!result.ok) { setError(result.message); return }
+    notify('Password changed. You’re signed in, and other devices were signed out.')
+    navigate('overview', undefined, { replace: true })
+  }
+  return <div className="login-panel">
+    <div className="login-mark"><KeyRound size={20} /></div>
+    <h2>Choose a new password</h2>
+    {check === undefined ? <p className="login-sub">Checking your reset link…</p>
+      : check === null ? <><p className="login-sub">VANTIV can’t be reached right now, so the link can’t be checked.</p><button className="btn" onClick={() => setCheck(undefined)}><RefreshCw size={13} /> Try again</button></>
+      : !check.valid ? <><p className="login-sub">This reset link has expired or was already used. Links work once, for a limited time.</p>
+        <a className="btn btn-primary auth-submit" href="#/signin">Back to sign in</a></>
+      : <>
+        <p className="login-sub">For <b>{check.email}</b>. Setting a new password signs you out on every other device.</p>
+        <form className="auth-form" onSubmit={submit} noValidate>
+          <input type="email" value={check.email} autoComplete="username" readOnly hidden />
+          <label className="field">New password
+            <span className="password-field input-icon"><KeyRound size={16} />
+              <input className="input" type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="new-password" required autoFocus maxLength={128} placeholder="At least 8 characters" />
+              <button type="button" className="icon-btn" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+            </span>
+            <span className={`form-hint ${password && password.length < 8 ? 'warn' : ''}`}>At least 8 characters.</span>
+          </label>
+          <label className="field">Confirm new password
+            <span className="input-icon"><KeyRound size={16} />
+              <input className="input" type={show ? 'text' : 'password'} value={confirm} onChange={(e) => { setConfirm(e.target.value); setError('') }} autoComplete="new-password" required maxLength={128} aria-invalid={mismatch} />
+            </span>
+            {mismatch && <span className="form-hint warn">The passwords don’t match.</span>}
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button type="submit" className="btn btn-primary auth-submit" disabled={busy || password.length < 8 || password !== confirm}>
+            {busy ? <><span className="spinner" aria-hidden="true" />Saving…</> : <>Set new password <ArrowRight size={15} /></>}
+          </button>
+        </form>
+      </>}
+    <p className="login-alt"><a href="#/signin">Back to sign in</a></p>
   </div>
 }
 

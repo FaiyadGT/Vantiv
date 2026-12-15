@@ -69,6 +69,7 @@ class AdminUserRead(BaseModel):
     last_login_at: datetime | None
     active_sessions: int
     watchlist_count: int
+    lessons_completed: int = 0
 
 class AdminStats(BaseModel):
     users: int

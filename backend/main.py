@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.admin import router as admin_router
 from backend.auth import current_user, router as auth_router
 from backend.market import router as market_router
+from backend.progress import router as progress_router
+from backend.reset import router as reset_router
 from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -41,6 +43,8 @@ async def database_unavailable(_: Request, error: Exception):
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(market_router)
+app.include_router(progress_router)
+app.include_router(reset_router)
 
 @app.get('/api/health')
 async def health():

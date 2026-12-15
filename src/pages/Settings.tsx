@@ -4,12 +4,15 @@ import { initials, type Auth } from '../lib/auth'
 import { describeAgent, eventLabel, failureReason, fullTime, parseUtc, timeAgo, type LoginEvent } from '../lib/activity'
 import { navigate, type Health, type StorageMode, type ThemePref } from '../lib/hooks'
 import { useSourcePref, type SourcePref } from '../lib/marketData'
+import type { SyncStatus } from '../lib/progress'
 
 type Props = {
   auth: Auth
   notify: (message: string) => void
   theme: ThemePref
   onTheme: (pref: ThemePref) => void
+  onSource: (source: SourcePref) => void
+  progressStatus: SyncStatus
   displayName: string
   onDisplayName: (name: string) => void
   health: Health
@@ -27,14 +30,14 @@ const themeOptions: { id: ThemePref; label: string; icon: typeof Sun }[] = [
 
 const stateText = { checking: 'Checking…', online: 'Connected', degraded: 'Partially available', offline: 'Not reachable' }
 
-export function Settings({ auth, notify, theme, onTheme, displayName, onDisplayName, health, onRecheck, storage, completedCount, onResetProgress }: Props) {
+export function Settings({ auth, notify, theme, onTheme, onSource, progressStatus, displayName, onDisplayName, health, onRecheck, storage, completedCount, onResetProgress }: Props) {
   const [name, setName] = useState(displayName)
   const [confirmReset, setConfirmReset] = useState(false)
   useEffect(() => setName(displayName), [displayName])
   const signedIn = auth.status === 'signed-in' && auth.user
 
   return <div className="page narrow">
-    <header className="page-head"><div><h1>Settings</h1><p className="page-sub">Your name and watchlist are saved to your account. Theme and learning progress stay in this browser.</p></div></header>
+    <header className="page-head"><div><h1>Settings</h1><p className="page-sub">Everything here is saved to your account: name, watchlist, learning progress, quiz scores and preferences.</p></div></header>
 
     <AccountSection auth={auth} notify={notify} />
 
@@ -54,7 +57,7 @@ export function Settings({ auth, notify, theme, onTheme, displayName, onDisplayN
       </form>
     </section>
 
-    <MarketSourceSection notify={notify} />
+    <MarketSourceSection notify={notify} onSource={onSource} />
 
     <section className="card settings-section">
       <div className="settings-row">
@@ -78,7 +81,7 @@ export function Settings({ auth, notify, theme, onTheme, displayName, onDisplayN
 
     <section className="card settings-section">
       <div className="settings-row">
-        <div><h2>Learning progress</h2><p>{completedCount} {completedCount === 1 ? 'lesson' : 'lessons'} marked complete.</p></div>
+        <div><h2>Learning progress</h2><p>{completedCount} {completedCount === 1 ? 'lesson' : 'lessons'} complete, with quiz and section test scores. {progressStatus === 'offline' ? 'Can’t reach the server right now; changes are kept in this browser and saved when it’s back.' : progressStatus === 'saving' ? 'Saving…' : progressStatus === 'loading' ? 'Loading…' : 'Saved to your account.'}</p></div>
         {confirmReset
           ? <div className="row-gap"><button className="btn btn-danger" onClick={() => { onResetProgress(); setConfirmReset(false) }}>Yes, reset</button><button className="btn" onClick={() => setConfirmReset(false)}>Cancel</button></div>
           : <button className="btn" disabled={completedCount === 0} onClick={() => setConfirmReset(true)}>Reset progress</button>}
@@ -174,7 +177,7 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
     <RecentActivity userId={user.id} />
 
     <div className="settings-row">
-      <div><h2>Delete account</h2><p>Permanently removes your account and its watchlist. Learning progress in this browser is kept.</p></div>
+      <div><h2>Delete account</h2><p>Permanently removes your account with its watchlist, learning progress, quiz scores and preferences.</p></div>
       {panel !== 'delete' && <button className="btn btn-danger-outline" onClick={() => { close(); setPanel('delete') }}>Delete account</button>}
     </div>
     {panel === 'delete' && <form className="settings-form" onSubmit={submitDelete}>
@@ -187,8 +190,8 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
 
 type ProviderInfo = { id: string; name: string; note: string; available: boolean }
 
-function MarketSourceSection({ notify }: { notify: (message: string) => void }) {
-  const [pref, setPref] = useSourcePref()
+function MarketSourceSection({ notify, onSource }: { notify: (message: string) => void; onSource: (source: SourcePref) => void }) {
+  const [pref] = useSourcePref()
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null)
   useEffect(() => {
     let live = true
@@ -205,7 +208,7 @@ function MarketSourceSection({ notify }: { notify: (message: string) => void }) 
       <div><h2>Market data source</h2><p>Where prices and charts come from. Live prices may be delayed and are for learning, not trading. If the chosen source fails, built-in sample data is shown and labelled.</p></div>
       <div className="source-list" role="radiogroup" aria-label="Market data source">
         {options.map((o) => <label key={o.id} className={`source-option ${pref === o.id ? 'on' : ''} ${o.available ? '' : 'off'}`}>
-          <input type="radio" name="market-source" checked={pref === o.id} disabled={!o.available} onChange={() => { setPref(o.id); notify(`Market data: ${o.name}.`) }} />
+          <input type="radio" name="market-source" checked={pref === o.id} disabled={!o.available} onChange={() => { onSource(o.id); notify(`Market data: ${o.name}.`) }} />
           <div><b>{o.name}</b><span>{o.note}</span></div>
         </label>)}
         {!providers && <span className="muted small">Checking which providers are set up…</span>}

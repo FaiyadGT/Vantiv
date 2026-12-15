@@ -26,9 +26,10 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Overview:** S&P 500, Nasdaq, Dow and VIX, a price chart for any index or ticker with 1D / 1W / 1M / 3M / 1Y / 5Y ranges, your watchlist, and the day's biggest moves among 14 large caps.
 - **Watchlist:** add any US-listed stock or ETF ticker, see price, today's change and a one-month trend, then sort, filter, or undo a removal. Saved to your account.
 - **Real market data** from Yahoo Finance, Twelve Data or Tiingo, switchable per server and per user (see [Market data](#market-data)).
-- **Learn:** 21 lessons in 8 topics (investing basics, ETFs, trading, company research, valuation, portfolio, bonds, options). Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24), with your best score saved.
-- **Accounts:** sign up, sign in, sign out everywhere, change password, delete account, and a list of your recent sign-ins.
-- **Admin dashboard:** user list, sign-in activity, disabling accounts and granting admin access.
+- **Learn:** 21 lessons in 8 topics (investing basics, ETFs, trading, company research, valuation, portfolio, bonds, options). Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
+- **Everything is saved to your account**, so it follows you to any device: watchlist, display name, completed lessons, every lesson quiz and section test score (best, latest and number of attempts), and preferences (theme, chart range, Learn level filter, market data source). Changes made while the server can't be reached are kept in the browser and sent when it's back. Progress from before accounts stored it is merged in on first sign-in.
+- **Accounts:** sign up, sign in, sign out everywhere, change password, **reset a forgotten password** (by email, or with a link from an admin), delete account, and a list of your recent sign-ins.
+- **Admin dashboard:** every account that has signed up, with filters, search and each user's sessions, watchlist size and lessons completed; sign-in activity; password reset links; disabling accounts and granting admin access.
 - Light and dark themes, a command palette (Ctrl K) and a mobile layout.
 
 ## Market data
@@ -67,7 +68,11 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `POST /api/auth/logout`
 - `GET /api/auth/me`, `PATCH /api/auth/me` with `{ "display_name" }`
 - `POST /api/auth/password` with `{ "current_password", "new_password" }` (signs out other sessions)
-- `POST /api/auth/delete-account` with `{ "password" }`
+- `POST /api/auth/delete-account` with `{ "password" }` (also deletes the account's watchlist, progress and settings)
+- `POST /api/auth/forgot` with `{ "email" }`: emails a reset link if email is set up (same answer whether or not the account exists; 3 per email per hour)
+- `GET /api/auth/reset/{token}`: whether a reset link is still valid; `POST /api/auth/reset` with `{ "token", "password" }`: sets the new password, signs out every other session and signs in
+- `GET /api/progress`: completed lessons, quiz results and settings
+- `PUT /api/progress/lessons/{lesson_id}`, `POST /api/progress/results` with `{ "quiz_id", "kind": "lesson" | "section", "score", "total" }`, `PATCH /api/progress/settings` with any of `{ "theme", "range", "learn_level", "market_source" }`, `POST /api/progress/import`, `DELETE /api/progress` (resets lessons and scores)
 - `GET /api/auth/activity`: your own recent sign-ins
 - `GET /api/watchlist`, `POST /api/watchlist` with `{ "symbol": "NVDA", "company_name": "NVIDIA Corporation" }`, `DELETE /api/watchlist/{symbol}`
 - `GET /api/market/series?symbols=AAPL,SPX&range=1D&provider=auto`: price history for up to 30 symbols. `range` is `1D`, `1W`, `1M`, `3M`, `1Y` or `5Y`; `provider` is `auto`, `yahoo`, `twelvedata` or `tiingo`. Returns `{ series: { SYMBOL: { source, proxy, name, prev_close, points: [[unix_seconds, price], …] } }, errors: { SYMBOL: message } }`.
@@ -75,7 +80,7 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 
 Everything except health, register and login requires a signed-in session.
 
-Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/users?q=`, `GET /api/admin/events?user_id=&failed=true&limit=`, `PATCH /api/admin/users/{id}` with `{ "is_admin", "disabled" }`, `POST /api/admin/users/{id}/sign-out`.
+Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/users?q=`, `GET /api/admin/events?user_id=&failed=true&limit=`, `PATCH /api/admin/users/{id}` with `{ "is_admin", "disabled" }`, `POST /api/admin/users/{id}/sign-out`, `POST /api/admin/users/{id}/reset-link` (a one-time password reset link, valid 24 hours).
 
 ## Signing in
 
@@ -91,7 +96,8 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
   On Vercel, where the database password can't be downloaded, use `ADMIN_EMAILS` instead: register the account on the site, add its email to `ADMIN_EMAILS` (comma-separated) in the project's environment variables, redeploy, and sign in. The account becomes an admin on that sign-in. The list never creates accounts, and a wrong password never promotes anyone; you can remove the variable once the admin exists.
 
   The command asks for a password (or reads `ADMIN_PASSWORD`). If the email already has an account, it is given admin access and keeps its password. After that, admins can promote other users from the dashboard.
-- The admin dashboard shows totals (users, sign-ups, sign-ins, failed sign-ins, active sessions), every user with their last sign-in, sessions and watchlist size, and a sign-in activity log with device and IP. Admins can sign a user out everywhere, disable or re-enable an account, and grant or remove admin access. Admins can't disable or demote themselves, and the last admin can't delete their own account.
+- **Forgot password:** "Forgot password?" on the sign-in screen emails a one-time link (valid 1 hour) when `RESEND_API_KEY` is set. Without it, the screen tells people to ask an admin, who can create a reset link (valid 24 hours) from the dashboard and send it to them. Either way, setting a new password signs the account out everywhere else, and a new link cancels older ones. Only a hash of each reset token is stored.
+- The admin dashboard shows totals (users, sign-ups, sign-ins, failed sign-ins, active sessions), **every account that has signed up** (newest first, filter by admins or disabled, search by email or name) with last sign-in, sessions, watchlist size and lessons completed, and a sign-in activity log with device and IP, including password resets. Admins can sign a user out everywhere, disable or re-enable an account, and grant or remove admin access. Admins can't disable or demote themselves, and the last admin can't delete their own account.
 
 ### Authentication
 
@@ -99,7 +105,7 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 - Signing in sets a `vantiv_session` cookie that is `HttpOnly` and `SameSite=Lax`. The database stores only a SHA-256 hash of the session token. Sessions last `SESSION_DAYS` (default 30).
 - Failed sign-ins are rate limited: 10 per email or 20 per client address in 15 minutes. The limiter is in memory, so it applies per API process.
 - Set `COOKIE_SECURE=true` when serving over HTTPS. Set `TRUST_PROXY_HEADERS=true` only when the API sits behind a proxy that sets `X-Real-IP` (the Docker Compose nginx does). Both are on automatically on Vercel.
-- Accounts and watchlists use the `users`, `auth_sessions`, `login_events` and `user_watchlist_items` tables, created automatically on startup or on the first request. The old shared `watchlist_items` table is no longer used and is not migrated.
+- Data lives in the `users`, `auth_sessions`, `login_events`, `user_watchlist_items`, `lesson_completions`, `quiz_results`, `user_settings` and `password_resets` tables, created automatically on startup or on the first request. The old shared `watchlist_items` table is no longer used and is not migrated.
 
 ## Configuration
 
@@ -111,6 +117,9 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 | `TWELVE_DATA_API_KEY` | empty | Enables Twelve Data. |
 | `TIINGO_API_KEY` | empty | Enables Tiingo. |
 | `ADMIN_EMAILS` | empty | Emails promoted to admin when they next sign in with their password. |
+| `RESEND_API_KEY` | empty | Enables "Forgot password?" emails through [Resend](https://resend.com) (free tier available). |
+| `EMAIL_FROM` | `VANTIV <onboarding@resend.dev>` | Sender for reset emails. Resend's test sender only delivers to your own Resend address; verify a domain to email anyone. |
+| `SITE_URL` | the request's address | Public address used in emailed reset links, e.g. `https://vantiv.vercel.app`. |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
 | `COOKIE_SECURE` | `false` (`true` on Vercel) | Only send the session cookie over HTTPS. |
 | `TRUST_PROXY_HEADERS` | `false` (`true` on Vercel) | Use `X-Real-IP` for rate limiting. |

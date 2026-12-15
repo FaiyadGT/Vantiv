@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
+import { Activity, Copy, KeyRound, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import type { Auth } from '../lib/auth'
 import { describeAgent, eventLabel, failureReason, fullTime, timeAgo, type LoginEvent } from '../lib/activity'
 
 type AdminUser = {
   id: number; email: string; display_name: string; is_admin: boolean; disabled: boolean
-  created_at: string; last_login_at: string | null; active_sessions: number; watchlist_count: number
+  created_at: string; last_login_at: string | null; active_sessions: number; watchlist_count: number; lessons_completed: number
 }
 type Stats = { users: number; admins: number; disabled: number; signups_7d: number; logins_24h: number; failed_logins_24h: number; active_sessions: number }
 
@@ -40,8 +40,10 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [failedOnly, setFailedOnly] = useState(false)
+  const [userFilter, setUserFilter] = useState<'all' | 'admins' | 'disabled'>('all')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resetLink, setResetLink] = useState<{ userId: number; url: string; expires_at: string } | null>(null)
 
   const { refresh: refreshAuth } = auth
   const onError = useCallback((err: unknown) => {
@@ -72,8 +74,9 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return (users ?? []).filter((u) => !q || u.email.includes(q) || u.display_name.toLowerCase().includes(q))
-  }, [users, query])
+    return (users ?? []).filter((u) => (userFilter === 'all' || (userFilter === 'admins' ? u.is_admin : u.disabled))
+      && (!q || u.email.includes(q) || u.display_name.toLowerCase().includes(q)))
+  }, [users, query, userFilter])
   const selected = users?.find((u) => u.id === selectedId) ?? null
 
   async function act(path: string, init: RequestInit, message: string) {
@@ -83,6 +86,16 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
       notify(message)
       void adminFetch<Stats>('stats').then(setStats).catch(() => {})
     } catch (err) { onError(err) }
+  }
+  async function createResetLink(user: AdminUser) {
+    try {
+      const link = await adminFetch<{ url: string; expires_at: string }>(`users/${user.id}/reset-link`, { method: 'POST' })
+      setResetLink({ userId: user.id, ...link })
+      notify(`Reset link created for ${user.email}.`)
+    } catch (err) { onError(err) }
+  }
+  async function copyLink(url: string) {
+    try { await navigator.clipboard.writeText(url); notify('Reset link copied.') } catch { notify('Copy failed. Select the link and copy it.') }
   }
   const patch = (user: AdminUser, body: Partial<Pick<AdminUser, 'is_admin' | 'disabled'>>, message: string) =>
     act(`users/${user.id}`, { method: 'PATCH', body: JSON.stringify(body) }, message)
@@ -104,22 +117,26 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
 
     <section className="card admin-card">
       <div className="card-head">
-        <h2>Users</h2>
+        <div><h2>All accounts{users ? ` (${users.length})` : ''}</h2><p className="muted small">Everyone who has created an account, newest first{shown.length !== (users?.length ?? 0) ? ` · showing ${shown.length}` : ''}.</p></div>
+        <div className="segmented" role="group" aria-label="Filter accounts">
+          {(['all', 'admins', 'disabled'] as const).map((f) => <button key={f} aria-pressed={userFilter === f} className={userFilter === f ? 'on' : ''} onClick={() => setUserFilter(f)}>{f === 'all' ? 'All' : f === 'admins' ? `Admins${users ? ` (${users.filter((u) => u.is_admin).length})` : ''}` : `Disabled${users ? ` (${users.filter((u) => u.disabled).length})` : ''}`}</button>)}
+        </div>
         <label className="input-icon admin-search"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search email or name" aria-label="Search users" />
           {query && <button className="input-clear" aria-label="Clear search" onClick={() => setQuery('')}><X size={14} /></button>}</label>
       </div>
       <div className="table-scroll">
         <table className="table admin-table">
-          <thead><tr><th>User</th><th>Joined</th><th>Last sign-in</th><th className="num">Sessions</th><th className="num">Watchlist</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>User</th><th>Joined</th><th>Last sign-in</th><th className="num">Sessions</th><th className="num">Watchlist</th><th className="num">Lessons</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
-            {users === null ? <tr><td colSpan={6} className="muted">Loading users…</td></tr>
-              : shown.length === 0 ? <tr><td colSpan={6} className="muted">{query ? `No users match “${query}”.` : 'No users yet.'}</td></tr>
+            {users === null ? <tr><td colSpan={7} className="muted">Loading users…</td></tr>
+              : shown.length === 0 ? <tr><td colSpan={7} className="muted">{query ? `No accounts match “${query}”.` : userFilter !== 'all' ? `No ${userFilter} accounts.` : 'No accounts yet.'}</td></tr>
               : shown.map((u) => <tr key={u.id} className={u.id === selectedId ? 'selected' : ''}>
                 <td><div className="user-cell"><b>{u.display_name || u.email.split('@')[0]}</b>{u.is_admin && <span className="tag">Admin</span>}{u.disabled && <span className="tag tag-down">Disabled</span>}{u.id === selfId && <span className="tag">You</span>}<span className="muted small">{u.email}</span></div></td>
                 <td title={fullTime(u.created_at)}>{timeAgo(u.created_at)}</td>
                 <td title={u.last_login_at ? fullTime(u.last_login_at) : undefined}>{timeAgo(u.last_login_at)}</td>
                 <td className="num">{u.active_sessions}</td>
                 <td className="num">{u.watchlist_count}</td>
+                <td className="num">{u.lessons_completed}</td>
                 <td className="actions"><button className="btn btn-sm" aria-pressed={u.id === selectedId} onClick={() => setSelectedId(u.id === selectedId ? null : u.id)}><Activity size={13} /> {u.id === selectedId ? 'Selected' : 'Manage'}</button></td>
               </tr>)}
           </tbody>
@@ -141,8 +158,17 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
         {selected.id !== selfId && (selected.is_admin
           ? <ConfirmButton label="Remove admin access" confirm="Remove admin access?" onConfirm={() => patch(selected, { is_admin: false }, `${selected.email} is no longer an admin.`)} />
           : <ConfirmButton label="Make admin" confirm="Give full admin access?" onConfirm={() => patch(selected, { is_admin: true }, `${selected.email} is now an admin.`)} />)}
+        <ConfirmButton label="Create password reset link" confirm="Create a new reset link?" disabled={selected.disabled}
+          onConfirm={() => createResetLink(selected)} />
         {selected.id === selfId && <p className="muted small">You can’t disable your own account or remove your own admin access.</p>}
       </div>
+      {resetLink?.userId === selected.id && <div className="notice reset-notice">
+        <p><KeyRound size={14} /> <b>One-time reset link for {selected.email}.</b> Send it to them privately. It works once and expires {fullTime(resetLink.expires_at)}. Creating another link cancels this one.</p>
+        <div className="reset-link">
+          <input className="input" readOnly value={resetLink.url} onFocus={(e) => e.currentTarget.select()} aria-label="Reset link" />
+          <button className="btn" onClick={() => void copyLink(resetLink.url)}><Copy size={14} /> Copy</button>
+        </div>
+      </div>}
     </section>}
 
     <section className="card admin-card">

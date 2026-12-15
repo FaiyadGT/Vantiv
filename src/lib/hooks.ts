@@ -17,7 +17,7 @@ export function useLocalStorage<T>(key: string, initial: T | (() => T)) {
 
 /* ---------- Routing ---------- */
 
-export const pages = ['overview', 'watchlist', 'learn', 'settings', 'help', 'signin', 'signup', 'admin'] as const
+export const pages = ['overview', 'watchlist', 'learn', 'settings', 'help', 'signin', 'signup', 'admin', 'reset'] as const
 export type Page = (typeof pages)[number]
 export type Route = { page: Page; param?: string }
 

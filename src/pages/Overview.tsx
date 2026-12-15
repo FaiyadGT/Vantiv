@@ -2,7 +2,7 @@ import { ArrowRight, Check, Info, Plus, Radio } from 'lucide-react'
 import { PriceChart, Sparkline } from '../components/Chart'
 import { fmtChange, fmtPct, fmtPrice, indices, rangeLabel, ranges, stocks, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
-import { navigate, useLocalStorage, type WatchItem } from '../lib/hooks'
+import { navigate, type WatchItem } from '../lib/hooks'
 import { lessons, topics } from '../content'
 
 type Props = {
@@ -13,6 +13,8 @@ type Props = {
   displayName: string
   onAdd: (symbol: string) => void
   onOpenAdd: () => void
+  range: Range
+  onRange: (range: Range) => void
 }
 
 function greeting() {
@@ -20,8 +22,7 @@ function greeting() {
   return hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd }: Props) {
-  const [range, setRange] = useLocalStorage<Range>('vantiv-range', '1M')
+export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd, range, onRange: setRange }: Props) {
   const listed = watchlist.find((item) => item.symbol === symbol?.toUpperCase())
   const instrument = symbol ? instrumentFor(symbol, listed?.name) : indices[0]
   const chart = useQuotes([instrument.symbol], range)[instrument.symbol]

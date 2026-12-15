@@ -88,5 +88,18 @@ export function useAuth() {
   const deleteAccount = useCallback((password: string) =>
     run('delete-account', 'POST', { password }, 'Could not delete the account.', () => { setUser(null); setStatus('signed-out') }), [run])
 
-  return { status, user, problem, refresh, signIn, signUp, signOut, updateName, changePassword, deleteAccount }
+  /** Ask for a reset email. The message says what happens next (or that email isn't set up). */
+  const forgotPassword = useCallback(async (email: string): Promise<Result & { email?: boolean }> => {
+    let info: { email?: boolean; message?: string } = {}
+    const result = await run('forgot', 'POST', { email }, 'Could not send a reset link.', (data) => { info = (data ?? {}) as typeof info })
+    return result.ok ? { ok: true, message: info.message ?? '', email: info.email } : result
+  }, [run])
+  const checkReset = useCallback(async (token: string): Promise<{ valid: boolean; email?: string } | null> => {
+    try { const { response, data } = await call(`reset/${encodeURIComponent(token)}`, 'GET'); return response.ok ? data as { valid: boolean; email?: string } : null } catch { return null }
+  }, [])
+  /** Set a new password from a reset link. Signs in on success. */
+  const resetPassword = useCallback((token: string, password: string) =>
+    run('reset', 'POST', { token, password }, 'Could not reset the password.', signedIn), [run])
+
+  return { status, user, problem, refresh, forgotPassword, checkReset, resetPassword, signIn, signUp, signOut, updateName, changePassword, deleteAccount }
 }

@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Search, X } from 'lucide-react'
 import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../content'
 import type { QuizQuestion } from '../quizQuestions'
-import { navigate, useLocalStorage } from '../lib/hooks'
+import { navigate } from '../lib/hooks'
+import { sectionQuizId, type QuizKind, type QuizRecord } from '../lib/progress'
 
 const QUIZ_MIX = { easy: 2, medium: 2, hard: 1 } as const
 const PASS_MARK = 4
+const QUIZ_SIZE = QUIZ_MIX.easy + QUIZ_MIX.medium + QUIZ_MIX.hard
 
 function shuffle<T>(items: T[]) {
   const copy = [...items]
@@ -46,16 +48,20 @@ function drawSectionTest(topicId: string): QuizQuestion[] {
   }))
 }
 
-type Props = { lessonId?: string; completed: string[]; onComplete: (id: string) => void }
+type Props = {
+  lessonId?: string; completed: string[]; onComplete: (id: string) => void
+  results: Record<string, QuizRecord>; onResult: (quizId: string, kind: QuizKind, score: number, total: number) => void
+  level: Level | 'All'; onLevel: (level: Level | 'All') => void
+}
 
-export function Learn({ lessonId, completed, onComplete }: Props) {
+export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel }: Props) {
   const [query, setQuery] = useState('')
-  const [level, setLevel] = useLocalStorage<Level | 'All'>('vantiv-learn-level', 'All')
-  const [bestScores, setBestScores] = useLocalStorage<Record<string, number>>('vantiv-section-tests', {})
+  const bestScores: Record<string, number> = {}
+  for (const t of topics) { const r = results[sectionQuizId(t.id)]; if (r) bestScores[t.id] = r.best }
   const lesson = lessons.find((l) => l.id === lessonId)
   const testTopic = topics.find((t) => testId(t.id) === lessonId)
   const done = new Set(completed)
-  const recordScore = (topicId: string, score: number) => setBestScores((prev) => (score > (prev[topicId] ?? -1) ? { ...prev, [topicId]: score } : prev))
+  const recordScore = (topicId: string, score: number) => onResult(sectionQuizId(topicId), 'section', score, 30)
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -102,7 +108,7 @@ export function Learn({ lessonId, completed, onComplete }: Props) {
         </div>)}
       </aside>
 
-      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} />
+      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} />
         : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
         : <section className="card lesson-intro">
           <h2>Pick a lesson to begin</h2>
@@ -132,7 +138,7 @@ export function Learn({ lessonId, completed, onComplete }: Props) {
   </div>
 }
 
-function LessonView({ lesson, isDone, completedIds, onComplete }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void }) {
+function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void; record?: QuizRecord; onScore: (score: number, total: number) => void }) {
   const prereqs = (lesson.prereqs ?? []).map((id) => lessons.find((l) => l.id === id)).filter((l): l is Lesson => Boolean(l))
   const index = lessons.findIndex((l) => l.id === lesson.id)
   const prev = lessons[index - 1], next = lessons[index + 1]
@@ -140,7 +146,7 @@ function LessonView({ lesson, isDone, completedIds, onComplete }: { lesson: Less
 
   return <article className="card lesson">
     <button className="back-link" onClick={() => navigate('learn')}><ArrowLeft size={14} /> All lessons</button>
-    <p className="eyebrow">{topic} · <span className={`level-tag ${lesson.level.toLowerCase()}`}>{lesson.level}</span> · <Clock size={12} /> {lesson.minutes} min read{isDone && <span className="done-tag"><CircleCheck size={13} /> Completed</span>}</p>
+    <p className="eyebrow">{topic} · <span className={`level-tag ${lesson.level.toLowerCase()}`}>{lesson.level}</span> · <Clock size={12} /> {lesson.minutes} min read{isDone && <span className="done-tag"><CircleCheck size={13} /> Completed</span>}{record && <span className="muted"> · Best quiz score {record.best}/{record.total}{record.attempts > 1 ? ` (${record.attempts} attempts)` : ''}</span>}</p>
     <h2 className="lesson-title">{lesson.title}</h2>
     <p className="lesson-lead">{lesson.description}</p>
     {prereqs.length > 0 && <div className="prereqs"><span>Builds on</span>{prereqs.map((p) => <a key={p.id} href={`#/learn/${p.id}`} className={completedIds.includes(p.id) ? 'done' : ''}>{completedIds.includes(p.id) && <Check size={12} strokeWidth={3} />}{p.title}</a>)}</div>}
@@ -154,7 +160,7 @@ function LessonView({ lesson, isDone, completedIds, onComplete }: { lesson: Less
     <Quiz draw={() => drawQuestions(lesson.id)} passMark={PASS_MARK} title="Check your understanding"
       intro={(n) => `${n} questions from easy to hard. Your first answer counts. Get ${PASS_MARK} right to ${isDone ? 'pass again' : 'complete this lesson'}.`}
       passNote="Passed. This lesson is marked complete."
-      onFinish={(score) => { if (score >= PASS_MARK && !isDone) onComplete() }} />
+      onFinish={(score) => { onScore(score, QUIZ_SIZE); if (score >= PASS_MARK && !isDone) onComplete() }} />
 
     <section className="sources"><h3>Further reading</h3><ul>{lesson.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label} <ExternalLink size={12} /></a></li>)}</ul></section>
 

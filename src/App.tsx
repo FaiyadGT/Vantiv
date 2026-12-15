@@ -11,14 +11,18 @@ import { Admin } from './pages/Admin'
 import { lessons, topics } from './content'
 import { defaultWatchlist, findInstrument, marketStatus, stocks } from './lib/market'
 import { initials, useAuth } from './lib/auth'
-import { navigate, SYMBOL_PATTERN, useApiHealth, useHashRoute, useLocalStorage, useTheme, useWatchlist, type Page, type Result, type WatchItem } from './lib/hooks'
+import { navigate, SYMBOL_PATTERN, useApiHealth, useHashRoute, useLocalStorage, useTheme, useWatchlist, type Page, type Result, type ThemePref, type WatchItem } from './lib/hooks'
+import { useProgress } from './lib/progress'
+import { getSourcePref, setSourcePref, type SourcePref } from './lib/marketData'
+import type { Range } from './lib/market'
+import type { Level } from './content'
 
 const nav: { page: Page; label: string; icon: typeof LayoutGrid }[] = [
   { page: 'overview', label: 'Overview', icon: LayoutGrid },
   { page: 'watchlist', label: 'Watchlist', icon: List },
   { page: 'learn', label: 'Learn', icon: BookOpen },
 ]
-const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin' }
+const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password' }
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Toast = { id: number; message: string; action?: { label: string; run: () => void } }
@@ -29,7 +33,9 @@ export default function App() {
   const { health, check } = useApiHealth()
   const auth = useAuth()
   const watch = useWatchlist({ ready: auth.status !== 'loading', userId: auth.user?.id ?? null })
-  const [completed, setCompleted] = useLocalStorage<string[]>('vantiv-learning-completed', [])
+  const progress = useProgress(auth.user?.id ?? null)
+  const completed = progress.completed
+  const progressLoaded = progress.status !== 'loading'
   const [localName, setLocalName] = useLocalStorage('vantiv-display-name', '')
   const displayName = auth.user ? auth.user.display_name : localName
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -45,8 +51,8 @@ export default function App() {
     const test = route.page === 'learn' && topics.find((t) => `test-${t.id}` === route.param)
     const page = lesson ? lesson.title : test ? `${test.name} test` : titles[route.page]
     // Signed out, every route shows the sign-in screen, so the tab title should say so.
-    const gate = route.page === 'admin' ? 'Admin sign in' : route.page === 'signup' ? 'Create account' : 'Sign in'
-    document.title = `${signedIn ? page : gate} · VANTIV`
+    const gate = route.page === 'admin' ? 'Admin sign in' : route.page === 'signup' ? 'Create account' : route.page === 'reset' ? 'Reset password' : 'Sign in'
+    document.title = `${signedIn && route.page !== 'reset' ? page : gate} · VANTIV`
     setMenuOpen(false)
     window.scrollTo(0, 0)
   }, [route.page, route.param, signedIn])
@@ -85,10 +91,26 @@ export default function App() {
 
   const signOut = useCallback(() => { void auth.signOut().then((r) => notify(r.ok ? 'Signed out.' : r.message)) }, [auth, notify])
 
+  const { markComplete, saveSetting } = progress
   const completeLesson = useCallback((id: string) => {
-    setCompleted((list) => list.includes(id) ? list : [...list, id])
-    notify('Lesson complete. Nice work.')
-  }, [setCompleted, notify])
+    markComplete(id)
+    notify('Lesson complete. Saved to your account.')
+  }, [markComplete, notify])
+
+  // Preferences follow the account: apply the saved ones when they load, and save any the account doesn't have yet.
+  const { setPref: setThemePref } = theme
+  useEffect(() => {
+    if (!progressLoaded || !auth.user) return
+    const saved = progress.settings
+    if (saved.theme) { if (saved.theme !== theme.pref) setThemePref(saved.theme as ThemePref) } else saveSetting('theme', theme.pref)
+    if (saved.market_source) { if (saved.market_source !== getSourcePref()) setSourcePref(saved.market_source as SourcePref) } else if (getSourcePref() !== 'auto') saveSetting('market_source', getSourcePref())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progressLoaded, auth.user?.id, progress.settings.theme, progress.settings.market_source])
+  const setTheme = useCallback((pref: ThemePref) => { setThemePref(pref); saveSetting('theme', pref) }, [setThemePref, saveSetting])
+  const toggleTheme = useCallback(() => setTheme(theme.resolved === 'dark' ? 'light' : 'dark'), [setTheme, theme.resolved])
+  const setSource = useCallback((source: SourcePref) => { setSourcePref(source); saveSetting('market_source', source) }, [saveSetting])
+  const range = (progress.settings.range as Range | undefined) ?? '1M'
+  const learnLevel = (progress.settings.learn_level as Level | 'All' | undefined) ?? 'All'
 
   const commands = useMemo<Command[]>(() => {
     const watched = new Set(watch.items.map((i) => i.symbol))
@@ -102,12 +124,12 @@ export default function App() {
         ? [{ id: 'signout', group: 'Actions', label: 'Sign out', keywords: 'log out account', run: signOut }]
         : [{ id: 'signin', group: 'Actions', label: 'Sign in', keywords: 'log in account', run: () => navigate('signin') },
            { id: 'signup', group: 'Actions', label: 'Create account', keywords: 'register sign up', run: () => navigate('signup') }]),
-      { id: 'theme', group: 'Actions', label: `Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`, keywords: 'dark light mode appearance', run: () => theme.setPref(theme.resolved === 'dark' ? 'light' : 'dark') },
+      { id: 'theme', group: 'Actions', label: `Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`, keywords: 'dark light mode appearance', run: toggleTheme },
       ...lessons.map((l) => ({ id: `lesson-${l.id}`, group: 'Lessons', label: l.title, hint: topics.find((t) => t.id === l.path)?.name, keywords: l.description, searchOnly: true, run: () => navigate('learn', l.id) })),
       ...topics.map((t) => ({ id: `test-${t.id}`, group: 'Lessons', label: `${t.name}: section test`, hint: '30 questions', keywords: 'quiz exam test', searchOnly: true, run: () => navigate('learn', `test-${t.id}`) })),
       ...stocks.map((s) => ({ id: `sym-${s.symbol}`, group: 'Symbols', label: `${s.symbol}  ${s.name}`, hint: watched.has(s.symbol) ? 'On watchlist' : 'View chart', searchOnly: true, run: () => navigate('overview', s.symbol) })),
     ]
-  }, [watch.items, theme, auth.status, signOut])
+  }, [watch.items, theme, toggleTheme, auth.status, signOut])
 
   const extraCommands = useCallback((query: string): Command[] => {
     const symbol = query.toUpperCase()
@@ -126,8 +148,9 @@ export default function App() {
 
   // Nothing is shown until the visitor signs in.
   if (auth.status === 'loading') return <Splash />
-  if (!auth.user) return <>
-    <Login key={route.page === 'admin' ? 'admin' : 'user'} auth={auth} route={route} notify={notify} theme={theme.resolved} onToggleTheme={() => theme.setPref(theme.resolved === 'dark' ? 'light' : 'dark')} />
+  // A reset link shows its own screen even if someone is already signed in on this browser.
+  if (!auth.user || route.page === 'reset') return <>
+    <Login key={route.page === 'admin' || route.page === 'reset' ? route.page : 'user'} auth={auth} route={route} notify={notify} theme={theme.resolved} onToggleTheme={() => theme.setPref(theme.resolved === 'dark' ? 'light' : 'dark')} />
     {toastEl}
   </>
 
@@ -156,7 +179,7 @@ export default function App() {
         <button className="search-trigger" onClick={() => setPaletteOpen(true)}><Search size={15} /><span>Search lessons, symbols…</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
         <div className="topbar-right">
           <span className={`market ${market.open ? 'open' : ''}`} title={market.detail}><span className="market-dot" />{market.label}<span className="market-detail"> · {market.detail}</span></span>
-          <button className="icon-btn" aria-label={`Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`} title="Toggle theme" onClick={() => theme.setPref(theme.resolved === 'dark' ? 'light' : 'dark')}>
+          <button className="icon-btn" aria-label={`Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`} title="Toggle theme" onClick={toggleTheme}>
             {theme.resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
           <a className="account-btn" href="#/settings" title={`Signed in as ${auth.user.email}`} aria-label={`Account: ${auth.user.email}`}><span className="avatar">{initials(auth.user.display_name || auth.user.email)}</span></a>
@@ -164,13 +187,15 @@ export default function App() {
       </header>
 
       <main className="content">
-        {route.page === 'overview' && <Overview symbol={route.param} watchlist={watch.items} loading={watch.mode === 'loading'} completed={completed} displayName={displayName} onAdd={quickAdd} onOpenAdd={() => setAddOpen(true)} />}
+        {route.page === 'overview' && <Overview symbol={route.param} watchlist={watch.items} loading={watch.mode === 'loading'} completed={completed} displayName={displayName} onAdd={quickAdd} onOpenAdd={() => setAddOpen(true)}
+          range={range} onRange={(r) => saveSetting('range', r)} />}
         {route.page === 'watchlist' && <Watchlist items={watch.items} mode={watch.mode} onOpenAdd={() => setAddOpen(true)} onRemove={removeSymbol}
           onAddDefaults={() => { void (async () => { for (const s of [...defaultWatchlist].reverse()) await watch.add(s) })() }} />}
-        {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} />}
+        {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} results={progress.results} onResult={progress.recordResult}
+          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
-        {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={theme.setPref} displayName={displayName} onDisplayName={saveDisplayName}
-          health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { setCompleted([]); notify('Learning progress reset.') }} />}
+        {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
+          health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}
         {route.page === 'help' && <Help />}
       </main>
     </div>

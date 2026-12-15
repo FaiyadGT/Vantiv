@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     # For hosts where you can't run the create-admin command against the database (e.g. Vercel).
     # Accounts are never created from this list; register the account first, then sign in.
     admin_emails: str = ""
+    # Password reset emails, sent with Resend (resend.com). Without a key, people ask an admin for a reset link.
+    resend_api_key: str = ""
+    # Sender, e.g. "VANTIV <no-reply@yourdomain.com>". Resend's test sender only delivers to your own Resend email.
+    email_from: str = "VANTIV <onboarding@resend.dev>"
+    # Public address used in reset links. Defaults to the address the request came in on.
+    site_url: str = ""
     # Market data. MARKET_PROVIDER is auto, yahoo, twelvedata or tiingo; auto tries Yahoo first,
     # then any provider with a key. People can still pick a source in Settings.
     market_provider: str = "auto"
