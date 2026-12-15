@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     # Password reset emails, sent with Resend (resend.com). Without a key, people ask an admin for a reset link.
     resend_api_key: str = ""
+    # Written trade reviews from the AI coach. Without a key the coach still flags patterns, it just doesn't write reviews.
+    anthropic_api_key: str = ""
+    coach_model: str = "claude-opus-5-5"
     # Sender, e.g. "VANTIV <no-reply@yourdomain.com>". Resend's test sender only delivers to your own Resend email.
     email_from: str = "VANTIV <onboarding@resend.dev>"
     # Public address used in reset links. Defaults to the address the request came in on.

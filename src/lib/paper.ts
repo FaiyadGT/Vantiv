@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export type Side = 'buy' | 'sell'
-export type OrderType = 'market' | 'limit'
+export type OrderType = 'market' | 'limit' | 'stop'
 export type OrderStatus = 'pending' | 'filled' | 'cancelled' | 'rejected'
 
 export type Order = {
@@ -42,8 +42,8 @@ export const usd = (value: number, digits = 2) => `${value < 0 ? '−' : ''}$${M
 export const signedUsd = (raw: number) => { const value = Math.round(raw * 100) / 100; return `${value > 0 ? '+' : value < 0 ? '−' : ''}$${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
 export const signedPct = (value: number) => { const v = Math.round(value * 100) / 100; return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%` }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/paper${path}`, { credentials: 'same-origin', ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined })
+export async function api<T>(path: string, init?: RequestInit, base = '/api/paper'): Promise<T> {
+  const response = await fetch(`${base}${path}`, { credentials: 'same-origin', ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = data?.detail
@@ -52,7 +52,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
       : response.status >= 500 ? 'The server had a problem. Try again in a moment.' : 'Something went wrong. Try again.'
     throw new Error(message)
   }
-  return data as T
+  return (response.status === 204 ? null : data) as T
 }
 
 /** The signed-in user's paper account. Reloads on demand and every minute while open. */

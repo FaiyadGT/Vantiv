@@ -200,7 +200,7 @@ export default function App() {
         {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} results={progress.results} onResult={progress.recordResult}
           level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} />}
         {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} />}
-        {route.page === 'journal' && <Journal notify={notify} />}
+        {route.page === 'journal' && <Journal notify={notify} completed={completed} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
         {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
           health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}

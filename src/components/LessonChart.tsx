@@ -5,6 +5,7 @@ import { News } from './News'
 import { contextFor } from '../lessonContext'
 import { fmtPct, fmtPrice, rangeLabel, ranges, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, useQuotes } from '../lib/marketData'
+import { IndicatorToggle, useIndicators } from './Indicators'
 
 /** "On a real chart": puts a lesson's idea next to live prices and headlines for real tickers. */
 export function LessonChart({ lessonId, watched, onWatch }: { lessonId: string; watched: string[]; onWatch: (symbol: string) => void }) {
@@ -13,6 +14,7 @@ export function LessonChart({ lessonId, watched, onWatch }: { lessonId: string; 
   const [range, setRange] = useState<Range>(context.range)
   const active = context.symbols.some((s) => s.symbol === symbol) ? symbol : context.symbols[0].symbol
   const quote = useQuotes([active], range)[active]
+  const ind = useIndicators(quote?.data?.points, range, Boolean(context.indicators))
   const instrument = displayInstrument(instrumentFor(active, quote?.data?.name ?? undefined), quote?.data)
 
   return <section className="lesson-market" aria-label="On a real chart">
@@ -36,7 +38,8 @@ export function LessonChart({ lessonId, watched, onWatch }: { lessonId: string; 
           {ranges.map((r) => <button key={r} aria-pressed={r === range} className={r === range ? 'on' : ''} onClick={() => setRange(r)}>{r}</button>)}
         </div>
       </div>
-      {quote?.data ? <PriceChart points={quote.data.points} format={(v) => fmtPrice(instrument, v)} label={`${active} ${rangeLabel[range]}`} height={200} />
+      <IndicatorToggle {...ind} />
+      {quote?.data ? <PriceChart points={quote.data.points} format={(v) => fmtPrice(instrument, v)} label={`${active} ${rangeLabel[range]}`} height={200} overlays={ind.overlays} />
         : <div className={`chart-empty ${quote?.status === 'error' ? '' : 'loading'}`} style={{ height: 200 }}>{quote?.status === 'error' ? `No price data for ${active}.` : ''}</div>}
       <div className="row-gap lesson-chart-actions">
         <a className="btn btn-sm btn-primary" href={`#/trade/${active}`}><CandlestickChart size={14} /> Practice with {active}</a>

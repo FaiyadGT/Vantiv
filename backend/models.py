@@ -106,8 +106,8 @@ class PaperOrder(Base):
     symbol: Mapped[str] = mapped_column(String(12))
     side: Mapped[str] = mapped_column(String(4))  # buy | sell
     qty: Mapped[int] = mapped_column(Integer)
-    order_type: Mapped[str] = mapped_column(String(6))  # market | limit
-    limit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    order_type: Mapped[str] = mapped_column(String(6))  # market | limit | stop
+    limit_price: Mapped[float | None] = mapped_column(Float, nullable=True)  # limit price, or the trigger of a stop order
     status: Mapped[str] = mapped_column(String(10), index=True)  # pending | filled | cancelled | rejected
     status_note: Mapped[str] = mapped_column(String(200), default='')
     fill_price: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -127,3 +127,24 @@ class PaperOrder(Base):
     mistakes: Mapped[list] = mapped_column(JSON, default=list)
     grade: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1-5, how well the plan was followed
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CoachReview(Base):
+    """A written post-mortem of one closed paper trade, generated once and kept."""
+    __tablename__ = 'coach_reviews'
+    order_id: Mapped[int] = mapped_column(ForeignKey('paper_orders.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    text: Mapped[str] = mapped_column(String(4000))
+    model: Mapped[str] = mapped_column(String(60), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CoachEvent(Base):
+    """A cool-down prompt shown before an order, and whether the user went ahead."""
+    __tablename__ = 'coach_events'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    codes: Mapped[list] = mapped_column(JSON, default=list)
+    symbol: Mapped[str] = mapped_column(String(12), default='')
+    action: Mapped[str] = mapped_column(String(10))  # proceeded | cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

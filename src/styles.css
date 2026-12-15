@@ -739,3 +739,68 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-s
 .card.flush .table.compact td { padding: 0 8px; }
 .card.flush .table th:first-child, .card.flush .table td:first-child { padding-left: 20px; }
 .card.flush .table th:last-child, .card.flush .table td:last-child { padding-right: 20px; }
+
+/* Chart overlays (moving averages). The second line is dashed so it never relies on colour alone. */
+:root { --ov0: #2450b8; --ov1: #b8641a; }
+:root[data-theme='dark'] { --ov0: #6b8ff0; --ov1: #d48a2e; }
+.chart-overlay { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+.chart-overlay.o0 { stroke: var(--ov0); }
+.chart-overlay.o1 { stroke: var(--ov1); stroke-dasharray: 5 3; }
+.chart-legend { position: absolute; top: 2px; left: 4px; display: flex; gap: 12px; padding: 2px 8px; border-radius: 4px; background: color-mix(in srgb, var(--surface) 85%, transparent); font-size: 12px; color: var(--text-2); pointer-events: none; }
+.chart-legend span, .chart-tip-overlay { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i, .chart-tip-overlay i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--ov0); }
+.chart-legend i.o1, .chart-tip-overlay i.o1 { border-top: 2px dashed var(--ov1); }
+.chart-tip .chart-tip-overlay { color: var(--text-2); }
+.indicator-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; color: var(--text-2); }
+.indicator-bar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.indicator-bar b { color: var(--text); font-weight: 600; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.check-row input { width: 15px; height: 15px; accent-color: var(--accent); }
+.costs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; margin-bottom: 12px; }
+.costs-math { display: flex; flex-direction: column; margin: 0; }
+.costs-math div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.costs-math dt { color: var(--text-2); }
+.costs-math dd { margin: 0; font-weight: 500; }
+.costs-math .total { border-bottom: 0; border-top: 1px solid var(--border-strong); font-weight: 600; }
+.costs-math .total dt { color: var(--text); }
+.costs-math dd.up { color: var(--up); } .costs-math dd.down { color: var(--down); }
+.costs-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-content: start; }
+.costs-card a { color: var(--accent); }
+@media (max-width: 860px) { .costs-grid, .costs-inputs { grid-template-columns: 1fr; } }
+
+/* Coach */
+.cooldown { width: min(480px, 100%); }
+.cooldown .dialog-head h2 { display: inline-flex; align-items: center; gap: 8px; }
+.nudge-list { display: flex; flex-direction: column; gap: 8px; }
+.nudge-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: 6px; font-size: 13px; }
+.nudge-list li.strong { border-left-color: var(--warn); }
+.nudge-list li b { font-size: 14px; font-weight: 600; }
+.nudge-list li span { color: var(--text-2); }
+.cooldown-bar { height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.cooldown-bar i { display: block; height: 100%; background: var(--warn); transition: width 1s linear; }
+.cooldown-lesson { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .cooldown-bar i { transition: none; } }
+.learn-home { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.recommended { border-left: 3px solid var(--accent); }
+.recommended h2 { display: inline-flex; align-items: center; gap: 6px; }
+.recommended ul { display: flex; flex-direction: column; gap: 12px; }
+.recommended li a { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.recommended li a b { color: var(--accent); }
+.recommended li a:hover b { text-decoration: underline; }
+.recommended li p { margin-top: 2px; font-size: 13px; color: var(--text-2); }
+.postmortem { display: flex; flex-direction: column; gap: 10px; }
+.pm-head { font-size: 14px; }
+.pm-list { display: flex; flex-direction: column; gap: 6px; }
+.pm-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
+.pm-list li svg { flex: none; margin-top: 3px; }
+.pm-list li.flag svg { color: var(--warn); }
+.pm-list li.flag.high svg { color: var(--down); }
+.pm-list li.good svg { color: var(--up); }
+.pm-list li b { color: var(--text); font-weight: 600; }
+.pm-lessons { display: flex; gap: 8px; flex-wrap: wrap; }
+.pm-lessons a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--accent); }
+.pm-lessons a:hover { border-color: var(--accent); }
+.pm-ai { padding: 12px 14px; border-radius: 6px; background: var(--surface-2); font-size: 13.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
+.pm-ai-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.pm-wrap { padding: 4px 20px 12px; }
+.trade-review { border-left: 3px solid var(--accent); }

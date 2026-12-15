@@ -2,7 +2,7 @@
 
 Follow the market. Learn how it works.
 
-VANTIV is a market dashboard and investing course in one app: a watchlist and charts with real market data, next to 21 lessons and 8 section tests that go from what a share is to how options are priced. It's a React + TypeScript frontend with a FastAPI backend, PostgreSQL for accounts and watchlists, and it runs locally with Docker Compose or on Vercel.
+VANTIV is a market dashboard and investing course in one app: a watchlist and charts with real market data, next to 29 lessons and 11 section tests that go from what a share is to how options are priced, plus paper trading and a trade journal to practise with. It's a React + TypeScript frontend with a FastAPI backend, PostgreSQL for accounts and watchlists, and it runs locally with Docker Compose or on Vercel.
 
 VANTIV is for learning. Prices can be delayed and nothing in the app is investment advice.
 
@@ -26,10 +26,15 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Overview:** S&P 500, Nasdaq, Dow and VIX, a price chart for any index or ticker with 1D / 1W / 1M / 3M / 1Y / 5Y ranges, your watchlist, and the day's biggest moves among 14 large caps.
 - **Watchlist:** add any US-listed stock or ETF ticker, see price, today's change and a one-month trend, then sort, filter, or undo a removal. Saved to your account.
 - **Real market data** from Yahoo Finance, Twelve Data or Tiingo, switchable per server and per user (see [Market data](#market-data)).
-- **Paper trading:** practice with a simulated account (start with $10k, $25k, $100k or $1M of virtual cash) at real market prices. Market and limit orders, buy and sell, positions with average cost and unrealized P&L, open orders you can cancel, order history and a reset that starts over. Fills use the server's latest price, limit orders fill once the price reaches them, and there's no short selling or margin.
+- **Paper trading:** practice with a simulated account (start with $10k, $25k, $100k or $1M of virtual cash) at real market prices. Market, limit and stop orders (stop-loss and buy stop, which become market orders when touched and can fill past the stop on a gap), an option to place a stop-loss automatically after a buy, buy and sell, positions with average cost and unrealized P&L, open orders you can cancel, order history and a reset that starts over. Fills use the server's latest price, limit orders fill once the price reaches them, and there's no short selling or margin.
 - **Trade journal:** every ticket has an optional trade plan (setup, why you're trading, stop, target, confidence) with a live reward:risk readout. The Journal page shows win rate, realized P&L, average win and loss, profit factor, expectancy, a cumulative P&L curve, results by setup, how often each mistake happens and what it cost, and plain-language insights. You can review any trade afterwards: what happened, which mistakes you made, and how well you followed the plan. Trades from before an account reset stay in the journal.
+- **Trading coach:** after every closed paper trade, a post-mortem checks it against your trade plan and flags habits such as trading without a plan or stop, moving or ignoring the stop, holding a loser, risking more than 2% of the account (or putting over 25% in one position), revenge trading within 30 minutes of a loss, cutting winners early and overtrading. It also notes what went well. You can ask for a short written review of a trade (optional, see `ANTHROPIC_API_KEY` below). The Journal page lists the habits the coach found and what each one cost.
+- **Cool-down prompts:** before an order is placed, VANTIV checks for revenge trading after a recent loss, rapid-fire orders, chasing a stock that just spiked, sizing up after a loss, oversized risk and hitting a daily loss limit. If one applies, a prompt explains why and keeps "Place anyway" locked for 15–30 seconds. You can back out or carry on; the choice is recorded.
+- **Lessons picked from your trading:** Learn and Journal recommend lessons based on the mistakes in your trades, for example the position sizing lesson after an oversized loss or the stop-loss lesson after holding past your stop.
+- **Charts:** 20- and 50-period moving averages and RSI(14) on the paper trading chart and in the technical analysis lessons.
+- **Real-world costs:** the Journal estimates what your paper trades would have kept after commissions, spread and short- or long-term capital gains tax, with assumptions you can edit.
 - **Market context:** each lesson ends with "On a real chart", which shows two or three real tickers that illustrate the idea, with a note on what to look for, a live chart, recent headlines and a link to practise the idea in paper trading. The Overview and paper trading pages also show recent headlines for the selected ticker.
-- **Learn:** 21 lessons in 8 topics (investing basics, ETFs, trading, company research, valuation, portfolio, bonds, options). Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
+- **Learn:** 29 lessons in 11 topics: investing basics; ETFs; taxes and costs (commissions, spreads, slippage, capital gains, losses and the wash-sale rule); market mechanics and orders (exchanges, indices, intraday/swing/long-term styles, market, limit, stop-loss, stop-limit and trailing stops); risk and psychology (position sizing, risk-to-reward, margin traps, writing and following a plan); fundamental analysis; technical analysis (candlesticks, trends, support and resistance, moving averages, RSI and MACD); valuation; portfolio risk; bonds; options. Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
 - **Everything is saved to your account**, so it follows you to any device: watchlist, display name, completed lessons, every lesson quiz and section test score (best, latest and number of attempts), and preferences (theme, chart range, Learn level filter, market data source). Changes made while the server can't be reached are kept in the browser and sent when it's back. Progress from before accounts stored it is merged in on first sign-in.
 - **Accounts:** sign up, sign in, sign out everywhere, change password, **reset a forgotten password** (by email, or with a link from an admin), delete account, and a list of your recent sign-ins.
 - **Admin dashboard:** every account that has signed up, with filters, search and each user's sessions, watchlist size and lessons completed; sign-in activity; password reset links; disabling accounts and granting admin access.
@@ -82,9 +87,13 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `GET /api/market/providers`: which providers are set up on the server
 - `GET /api/market/news?symbol=AAPL&count=6`: recent headlines from Yahoo Finance (`{ items: [{ title, publisher, url, published_at, tickers }] }`), cached for 10 minutes
 - `GET /api/paper`: the paper account (cash, equity, total and today's P&L), positions, this account's orders, and the allowed setups, mistakes and starting balances. Open limit orders that the price has reached fill when this is loaded.
-- `POST /api/paper/orders` with `{ "symbol", "side": "buy" | "sell", "qty", "order_type": "market" | "limit", "limit_price", "setup", "thesis", "stop_price", "target_price", "confidence" }`, `POST /api/paper/orders/{id}/cancel`
+- `POST /api/paper/orders` with `{ "symbol", "side": "buy" | "sell", "qty", "order_type": "market" | "limit" | "stop", "limit_price" (the limit, or the stop trigger), "setup", "thesis", "stop_price", "target_price", "confidence" }`, `POST /api/paper/orders/{id}/cancel`
 - `PATCH /api/paper/orders/{id}/journal` with any of `{ "setup", "thesis", "stop_price", "target_price", "confidence", "review", "mistakes", "grade" }`
 - `GET /api/paper/journal`: every filled trade, including those from before a reset (`current_account: false`)
+- `GET /api/coach`: post-mortems for every closed trade, the habits found across trades with their cost, recommended lessons and how often cool-down prompts were heeded
+- `POST /api/coach/check` with `{ "symbol", "side", "qty", "order_type", "limit_price", "stop_price" }`: cool-down prompts for an order before it's placed (`{ nudges: [{ code, title, message, cooldown, lesson }] }`)
+- `POST /api/coach/events` with `{ "codes", "symbol", "action": "proceeded" | "cancelled" }`: records what happened after a prompt
+- `POST /api/coach/reviews/{order_id}`: a written review of a closed trade (needs `ANTHROPIC_API_KEY`; saved per trade; 20 per user per day)
 - `POST /api/paper/reset` with `{ "starting_cash" }` (10000, 25000, 100000 or 1000000)
 
 Everything except health, register and login requires a signed-in session.
@@ -129,6 +138,8 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 | `RESEND_API_KEY` | empty | Enables "Forgot password?" emails through [Resend](https://resend.com) (free tier available). |
 | `EMAIL_FROM` | `VANTIV <onboarding@resend.dev>` | Sender for reset emails. Resend's test sender only delivers to your own Resend address; verify a domain to email anyone. |
 | `SITE_URL` | the request's address | Public address used in emailed reset links, e.g. `https://vantiv.vercel.app`. |
+| `ANTHROPIC_API_KEY` | empty | Enables the optional written trade reviews. When set, the details of a trade (symbol, prices, dates, the trade plan, your notes and the coach's flags) are sent to Anthropic's API when someone asks for a review. Everything else in the coach works without it. |
+| `COACH_MODEL` | `claude-opus-5-5` | Model used for written reviews. |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts. |
 | `COOKIE_SECURE` | `false` (`true` on Vercel) | Only send the session cookie over HTTPS. |
 | `TRUST_PROXY_HEADERS` | `false` (`true` on Vercel) | Use `X-Real-IP` for rate limiting. |

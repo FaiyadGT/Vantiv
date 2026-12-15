@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Point } from '../lib/market'
+import type { Overlay } from '../lib/indicators'
 
 function niceStep(span: number, count: number) {
   const raw = span / count
@@ -10,7 +11,7 @@ function niceStep(span: number, count: number) {
 
 const PAD_RIGHT = 64, PAD_TOP = 10, PAD_BOTTOM = 26
 
-export function PriceChart({ points, format, height = 260, label }: { points: Point[]; format: (v: number) => string; height?: number; label: string }) {
+export function PriceChart({ points, format, height = 260, label, overlays = [] }: { points: Point[]; format: (v: number) => string; height?: number; label: string; overlays?: Overlay[] }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const [hover, setHover] = useState<number | null>(null)
@@ -28,7 +29,7 @@ export function PriceChart({ points, format, height = 260, label }: { points: Po
 
   const up = points[points.length - 1].v >= points[0].v
   const geo = useMemo(() => {
-    const values = points.map((p) => p.v)
+    const values = [...points.map((p) => p.v), ...overlays.flatMap((o) => o.values.filter((v): v is number => v !== null))]
     const min = Math.min(...values), max = Math.max(...values)
     const step = niceStep(max - min || max * 0.01 || 1, 4)
     const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step
@@ -43,8 +44,9 @@ export function PriceChart({ points, format, height = 260, label }: { points: Po
     const maxTicks = Math.max(2, Math.min(6, Math.floor(plotW / 80)))
     if (xTicks.length > maxTicks) { const k = Math.ceil(xTicks.length / maxTicks); xTicks = xTicks.filter((_, j) => j % k === 0) }
     const digits = step < 1 ? 2 : 0
-    return { ticks, x, y, line, area, plotW, plotH, xTicks, digits }
-  }, [points, width, height])
+    const extra = overlays.map((o) => o.values.map((v, i) => (v === null ? '' : `${o.values[i - 1] == null ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join(''))
+    return { ticks, x, y, line, area, plotW, plotH, xTicks, digits, extra }
+  }, [points, width, height, overlays])
 
   function pointAt(clientX: number) {
     const rect = wrap.current?.getBoundingClientRect()
@@ -76,6 +78,7 @@ export function PriceChart({ points, format, height = 260, label }: { points: Po
       <line className="chart-baseline" x1={0} x2={geo.plotW} y1={geo.y(points[0].v)} y2={geo.y(points[0].v)} />
       <path className={`chart-area ${up ? 'up' : 'down'}`} d={geo.area} />
       <path className={`chart-line ${up ? 'up' : 'down'}`} d={geo.line} />
+      {geo.extra.map((d, i) => <path key={overlays[i].name} className={`chart-overlay o${i}`} d={d} />)}
       {geo.xTicks.map((t) => {
         const x = geo.x(t.i)
         return <text key={t.i} className="chart-axis" x={x} y={height - 6} textAnchor={x < 24 ? 'start' : x > geo.plotW - 24 ? 'end' : 'middle'}>{t.text}</text>
@@ -85,7 +88,9 @@ export function PriceChart({ points, format, height = 260, label }: { points: Po
         <circle className={`chart-dot ${up ? 'up' : 'down'}`} cx={geo.x(hover)} cy={geo.y(active.v)} r={4} />
       </g>}
     </svg>
-    {active && <div className="chart-tip" style={{ left: tipLeft }}><b>{format(active.v)}</b><span>{active.label}</span></div>}
+    {active && hover !== null && <div className="chart-tip" style={{ left: tipLeft }}><b>{format(active.v)}</b><span>{active.label}</span>
+      {overlays.map((o, i) => o.values[hover] != null && <span key={o.name} className="chart-tip-overlay"><i className={`o${i}`} />{o.name} {format(o.values[hover]!)}</span>)}</div>}
+    {overlays.length > 0 && <div className="chart-legend" aria-hidden="true">{overlays.map((o, i) => <span key={o.name}><i className={`o${i}`} />{o.name}</span>)}</div>}
   </div>
 }
 

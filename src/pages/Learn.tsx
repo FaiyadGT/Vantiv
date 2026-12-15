@@ -4,6 +4,8 @@ import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../c
 import type { QuizQuestion } from '../quizQuestions'
 import { navigate } from '../lib/hooks'
 import { LessonChart } from '../components/LessonChart'
+import { Recommended } from '../components/PostMortem'
+import { useCoach } from '../lib/coach'
 import { sectionQuizId, type QuizKind, type QuizRecord } from '../lib/progress'
 
 const QUIZ_MIX = { easy: 2, medium: 2, hard: 1 } as const
@@ -58,6 +60,7 @@ type Props = {
 
 export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel, watched, onWatch }: Props) {
   const [query, setQuery] = useState('')
+  const { coach } = useCoach()
   const bestScores: Record<string, number> = {}
   for (const t of topics) { const r = results[sectionQuizId(t.id)]; if (r) bestScores[t.id] = r.best }
   const lesson = lessons.find((l) => l.id === lessonId)
@@ -112,9 +115,9 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
 
       {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} />
         : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
-        : <section className="card lesson-intro">
+        : <div className="learn-home">{coach && <Recommended items={coach.recommendations} completed={completed} title="Lessons picked from your trading" limit={4} />}<section className="card lesson-intro">
           <h2>Pick a lesson to begin</h2>
-          <p>Lessons run from beginner foundations to advanced topics like valuation models, bond duration and options. Each one ends with a five-question check. Get {PASS_MARK} right on your first try to mark it complete. Each section also has a 30-question test that draws from all of its lessons. Progress is saved in this browser.</p>
+          <p>Lessons run from beginner foundations to advanced topics like valuation models, bond duration and options. Each one ends with a five-question check. Get {PASS_MARK} right on your first try to mark it complete. Each section also has a 30-question test that draws from all of its lessons. Progress is saved to your account, and lessons that address mistakes in your paper trades are recommended above.</p>
           {(() => { const next = lessons.find((l) => !done.has(l.id)) ?? lessons[0]; return <a className="btn btn-primary" href={`#/learn/${next.id}`}>{completed.length ? 'Continue with' : 'Start with'} “{next.title}” <ArrowRight size={15} /></a> })()}
           <h3 className="intro-subhead">Browse by section</h3>
           <div className="topic-grid">
@@ -135,7 +138,7 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
               </div>
             })}
           </div>
-        </section>}
+        </section></div>}
     </div>
   </div>
 }

@@ -1,16 +1,20 @@
 import { additionalQuizQuestions, type QuizQuestion } from './quizQuestions'
 import { advancedLessons, advancedQuizBank } from './contentAdvanced'
 import { expandedQuizBank } from './quizExpanded'
+import { coreLessons, coreQuizBank } from './contentCore'
 
-export type TopicId = 'investing' | 'etfs' | 'trading' | 'research' | 'valuation' | 'portfolio' | 'bonds' | 'options'
+export type TopicId = 'investing' | 'etfs' | 'costs' | 'trading' | 'risk' | 'research' | 'technical' | 'valuation' | 'portfolio' | 'bonds' | 'options'
 export type Level = 'Beginner' | 'Intermediate' | 'Advanced'
 export const levels: Level[] = ['Beginner', 'Intermediate', 'Advanced']
 
 export const topics: { id: TopicId; name: string; note: string }[] = [
   { id: 'investing', name: 'Investing basics', note: 'Stocks, risk and diversification' },
   { id: 'etfs', name: 'ETFs & funds', note: 'Pooled investments and their costs' },
-  { id: 'trading', name: 'Trading', note: 'Orders, liquidity and trading risk' },
-  { id: 'research', name: 'Company research', note: 'Filings, statements and news' },
+  { id: 'costs', name: 'Taxes & costs', note: 'Fees, spreads, capital gains and net returns' },
+  { id: 'trading', name: 'Market mechanics & orders', note: 'Exchanges, indices, trading styles and order types' },
+  { id: 'risk', name: 'Risk & psychology', note: 'Position sizing, risk-to-reward and sticking to a plan' },
+  { id: 'research', name: 'Fundamental analysis', note: 'Filings, statements and news' },
+  { id: 'technical', name: 'Technical analysis', note: 'Charts, trends, support, resistance and indicators' },
   { id: 'valuation', name: 'Valuation & analysis', note: 'Multiples, DCF and earnings quality' },
   { id: 'portfolio', name: 'Portfolio & risk', note: 'Risk metrics, allocation and behaviour' },
   { id: 'bonds', name: 'Bonds & rates', note: 'Yields, duration and the yield curve' },
@@ -55,7 +59,7 @@ const foundationLessons: Lesson[] = [
     { heading: 'What liquidity means', body: 'Liquidity describes how readily an asset can be bought or sold near a fair market price. Trading volume is one clue about activity, but it does not guarantee that a large order can be filled without affecting price.' },
     { heading: 'The spread is a cost to notice', body: 'The bid is the highest displayed price buyers are offering and the ask is the lowest displayed price sellers are requesting. The difference is the bid-ask spread. A wider spread can make entering or exiting a position more costly.' },
   ], takeaways: ['Liquidity can vary by security and market conditions.', 'Volume alone does not capture all liquidity risk.', 'Pay attention to the bid-ask spread as well as the last-traded price.'], sources: [{ label: 'FINRA: Understanding market liquidity', url: 'https://syndication.finra.org/content/understanding-market-liquidity-and-your-investments' }] },
-  { id: 'trading-risk', path: 'trading', title: 'Trading risk and common pitfalls', minutes: 8, level: 'Beginner', description: 'Build a checklist for volatility, leverage, and emotional decisions.', sections: [
+  { id: 'trading-risk', path: 'risk', title: 'Trading risk and common pitfalls', minutes: 8, level: 'Beginner', description: 'Build a checklist for volatility, leverage, and emotional decisions.', sections: [
     { heading: 'Volatility cuts both ways', body: 'A price that moves quickly can create gains or losses quickly. A plan should account for the possibility that a trade moves against you, gaps past a desired exit price, or cannot be closed at the price you expected.' },
     { heading: 'Know what leverage changes', body: 'Borrowing to invest or using leveraged products can magnify both gains and losses. You may lose more than your initial contribution in some leveraged arrangements. Understand the product and account terms before considering them.' },
     { heading: 'Slow down the decision', body: 'Avoid making decisions from a headline or a single chart pattern. Write down the reason for a trade, what would change your view, and the maximum loss you can accept before acting.' },
@@ -76,7 +80,15 @@ const foundationLessons: Lesson[] = [
   ], takeaways: ['Verify important claims against original documents.', 'Check publication dates and reporting periods.', 'Treat commentary as interpretation, not confirmed fact.'], sources: [{ label: 'SEC EDGAR company filings', url: 'https://www.sec.gov/edgar/search/' }] },
 ]
 
-export const lessons: Lesson[] = [...foundationLessons, ...advancedLessons]
+const core = (id: string) => coreLessons.filter((l) => l.id === id)
+/** Reading order: each core lesson sits next to the foundation lesson it builds on or introduces. */
+export const lessons: Lesson[] = [
+  ...foundationLessons.flatMap((l) => l.id === 'orders' ? [...core('market-mechanics'), l, ...core('stop-orders')]
+    : l.id === 'trading-risk' ? [l, ...core('position-sizing'), ...core('trading-plan')]
+    : l.id === 'news-context' ? [l, ...core('chart-reading'), ...core('indicators')]
+    : l.id === 'fees' ? [l, ...core('trading-costs'), ...core('capital-gains')] : [l]),
+  ...advancedLessons,
+].sort((a, b) => topics.findIndex((t) => t.id === a.path) - topics.findIndex((t) => t.id === b.path))
 
 export const quizBank: Record<string, QuizQuestion[]> = {
   'stock-basics': [
@@ -120,7 +132,7 @@ export const quizBank: Record<string, QuizQuestion[]> = {
   ],
 }
 
-for (const extra of [additionalQuizQuestions, advancedQuizBank, expandedQuizBank]) {
+for (const extra of [additionalQuizQuestions, advancedQuizBank, expandedQuizBank, coreQuizBank]) {
   Object.entries(extra).forEach(([lessonId, questions]) => {
     quizBank[lessonId] = [...(quizBank[lessonId] || []), ...questions]
   })

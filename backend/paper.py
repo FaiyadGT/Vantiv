@@ -1,8 +1,11 @@
 """Paper trading: a simulated account with virtual cash, filled at real market prices.
 
 Prices always come from the server's market data (never from the browser), so fills can't be
-faked. Market orders fill at the latest price; limit orders wait until the latest price reaches
-the limit, checked whenever the account is loaded. Positions use the average-cost method, and
+faked. Market orders fill at the latest price. Limit and stop orders wait: whenever the account
+is loaded, each one is checked against every price since it was placed (today's 5-minute bars),
+so a stop that was hit while nobody was looking still triggers. A limit order fills at its limit
+or better; a stop order becomes a market order once its trigger is touched, so it can fill past
+the trigger when the price gaps, just like a real one. Positions use the average-cost method, and
 each sell records its realized profit so the journal can report performance.
 """
 from datetime import datetime, timezone
@@ -51,7 +54,8 @@ class OrderIn(JournalFields):
     symbol: str = Field(min_length=1, max_length=12)
     side: Literal['buy', 'sell']
     qty: int = Field(ge=1, le=1_000_000)
-    order_type: Literal['market', 'limit'] = 'market'
+    order_type: Literal['market', 'limit', 'stop'] = 'market'
+    # The limit for a limit order, or the trigger for a stop order.
     limit_price: float | None = Field(None, gt=0, lt=10_000_000)
 
     @field_validator('symbol')
@@ -129,8 +133,36 @@ async def prices(symbols: list[str]) -> tuple[dict[str, dict], dict[str, str]]:
     out = {}
     for symbol, data in found.items():
         last = data['points'][-1][1]
-        out[symbol] = {'last': last, 'prev_close': data.get('prev_close') or data['points'][0][1], 'source': data['source']}
+        out[symbol] = {'last': last, 'prev_close': data.get('prev_close') or data['points'][0][1], 'source': data['source'],
+                       'points': data['points']}
     return out, errors
+
+
+def triggered(order: PaperOrder, price: float) -> bool:
+    """Whether `price` reaches a waiting order: limits fill at or better than the limit, stops once touched."""
+    level = order.limit_price
+    if order.order_type == 'stop':
+        return price >= level if order.side == 'buy' else price <= level
+    return price <= level if order.side == 'buy' else price >= level
+
+
+def fill_price(order: PaperOrder, price: float) -> float:
+    """A limit order never fills worse than its limit; a stop fills at the market price that triggered it."""
+    if order.order_type == 'limit':
+        return min(price, order.limit_price) if order.side == 'buy' else max(price, order.limit_price)
+    return price
+
+
+def first_touch(order: PaperOrder, quote: dict) -> float | None:
+    """The first price since the order was placed that reaches it, or None."""
+    placed = order.created_at
+    if placed is not None and placed.tzinfo is None:
+        placed = placed.replace(tzinfo=timezone.utc)
+    since = placed.timestamp() if placed else 0
+    for t, v in quote.get('points') or []:
+        if t >= since and triggered(order, v):
+            return v
+    return quote['last'] if triggered(order, quote['last']) else None
 
 
 def fill(order: PaperOrder, account: PaperAccount, book: dict[str, dict], price: float, source: str) -> str | None:
@@ -159,8 +191,22 @@ def fill(order: PaperOrder, account: PaperAccount, book: dict[str, dict], price:
     return None
 
 
+async def trim_sell_orders(user: User, account: PaperAccount, db: AsyncSession, book: dict[str, dict], symbol: str) -> None:
+    """After shares are sold, shrink or cancel open sell orders that now exceed what's held."""
+    held = book.get(symbol, {}).get('qty', 0)
+    waiting = list(await db.scalars(select(PaperOrder).where(PaperOrder.user_id == user.id, PaperOrder.status == 'pending', PaperOrder.side == 'sell',
+                                                             PaperOrder.symbol == symbol, PaperOrder.account_epoch == account.resets).order_by(PaperOrder.id)))
+    for order in waiting:
+        if held <= 0:
+            order.status, order.status_note = 'cancelled', 'Cancelled: no shares left to sell.'
+        elif order.qty > held:
+            order.status_note = f'Reduced from {order.qty} to {held} shares to match your position.'
+            order.qty = held
+        held -= order.qty if order.status == 'pending' else 0
+
+
 async def settle_pending(user: User, account: PaperAccount, db: AsyncSession, book: dict[str, dict], quotes: dict[str, dict]) -> None:
-    """Fill limit orders whose price has been reached."""
+    """Fill limit and stop orders whose price has been reached since they were placed."""
     pending = list(await db.scalars(select(PaperOrder).where(PaperOrder.user_id == user.id, PaperOrder.status == 'pending',
                                                              PaperOrder.account_epoch == account.resets).order_by(PaperOrder.id)))
     if not pending:
@@ -173,14 +219,16 @@ async def settle_pending(user: User, account: PaperAccount, db: AsyncSession, bo
         quote = quotes.get(order.symbol)
         if not quote or order.limit_price is None:
             continue
-        last = quote['last']
-        reached = last <= order.limit_price if order.side == 'buy' else last >= order.limit_price
-        if reached:
-            # A limit order never fills worse than its limit.
-            price = min(last, order.limit_price) if order.side == 'buy' else max(last, order.limit_price)
-            problem = fill(order, account, book, price, quote['source'])
+        touched = first_touch(order, quote)
+        if touched is not None:
+            problem = fill(order, account, book, fill_price(order, touched), quote['source'])
             if problem:
-                order.status, order.status_note = 'cancelled', f'Cancelled when the limit was reached. {problem}'
+                what = 'stop was triggered' if order.order_type == 'stop' else 'limit was reached'
+                order.status, order.status_note = 'cancelled', f'Cancelled when the {what}. {problem}'
+            elif order.order_type == 'stop':
+                order.status_note = f'Stop triggered at {order.limit_price:,.2f}.'
+            if not problem and order.side == 'sell':
+                await trim_sell_orders(user, account, db, book, order.symbol)
 
 
 def order_out(order: PaperOrder) -> dict:
@@ -242,6 +290,8 @@ async def get_account(user: User = Depends(current_user), db: AsyncSession = Dep
 async def place_order(payload: OrderIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
     if payload.order_type == 'limit' and payload.limit_price is None:
         raise HTTPException(422, 'A limit order needs a limit price.')
+    if payload.order_type == 'stop' and payload.limit_price is None:
+        raise HTTPException(422, 'A stop order needs a stop price.')
     account = await account_for(user, db)
     quotes, errors = await prices([payload.symbol])
     quote = quotes.get(payload.symbol)
@@ -258,17 +308,22 @@ async def place_order(payload: OrderIn, user: User = Depends(current_user), db: 
         if payload.qty > held:
             raise HTTPException(422,
                                 f'You hold {held} share{"s" if held != 1 else ""} of {payload.symbol}. Short selling isn’t available, so you can sell at most {held}.')
-    marketable = payload.order_type == 'market' or (
-        quote['last'] <= order.limit_price if payload.side == 'buy' else quote['last'] >= order.limit_price)
+    if payload.order_type == 'stop' and triggered(order, quote['last']):
+        # A stop that would trigger immediately is almost always a mistake (a stop-loss above the price).
+        where = 'above' if payload.side == 'buy' else 'below'
+        raise HTTPException(422, f'A {payload.side} stop must be {where} the current price (${quote["last"]:,.2f}). '
+                                 f'To {payload.side} right away, use a market order.')
+    marketable = payload.order_type == 'market' or (payload.order_type == 'limit' and triggered(order, quote['last']))
     if marketable:
-        price = quote['last'] if payload.order_type == 'market' else (
-            min(quote['last'], order.limit_price) if payload.side == 'buy' else max(quote['last'], order.limit_price))
+        price = quote['last'] if payload.order_type == 'market' else fill_price(order, quote['last'])
         problem = fill(order, account, book, price, quote['source'])
         if problem:
             raise HTTPException(422, problem)
+        if payload.side == 'sell':
+            await trim_sell_orders(user, account, db, book, payload.symbol)
     elif payload.side == 'buy' and payload.qty * order.limit_price > account.cash + 1e-6:
         raise HTTPException(422,
-                            f'Not enough cash: at the limit this needs ${payload.qty * order.limit_price:,.2f} and the account has ${account.cash:,.2f}.')
+                            f'Not enough cash: at that price this needs ${payload.qty * order.limit_price:,.2f} and the account has ${account.cash:,.2f}.')
     db.add(order)
     await db.flush()
     placed = order_out(order)

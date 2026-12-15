@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Lightbulb, NotebookPen, RefreshCw } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
+import { PostMortem, Recommended } from '../components/PostMortem'
+import { useCoach, type Coach } from '../lib/coach'
 import type { Point } from '../lib/market'
 import { loadJournal, mistakeLabel, saveJournalEntry, setupLabel, signedUsd, usd, type JournalInput, type Order } from '../lib/paper'
 
@@ -14,7 +16,8 @@ function opening(sell: Order, trades: Order[]) {
     .sort((a, b) => +date(b.filled_at) - +date(a.filled_at))[0]
 }
 
-export function Journal({ notify }: { notify: (message: string) => void }) {
+export function Journal({ notify, completed }: { notify: (message: string) => void; completed: string[] }) {
+  const { coach, refresh: refreshCoach } = useCoach()
   const [trades, setTrades] = useState<Order[] | null>(null)
   const [setups, setSetups] = useState<string[]>([])
   const [mistakes, setMistakes] = useState<string[]>([])
@@ -23,9 +26,9 @@ export function Journal({ notify }: { notify: (message: string) => void }) {
   const [open, setOpen] = useState<number | null>(null)
 
   const load = useCallback(async () => {
-    try { const data = await loadJournal(); setTrades(data.trades); setSetups(data.setups); setMistakes(data.mistakes); setError('') }
+    try { const data = await loadJournal(); setTrades(data.trades); setSetups(data.setups); setMistakes(data.mistakes); setError(''); void refreshCoach() }
     catch (err) { setError((err as Error).message) }
-  }, [])
+  }, [refreshCoach])
   useEffect(() => { void load() }, [load])
 
   const stats = useMemo(() => {
@@ -101,6 +104,9 @@ export function Journal({ notify }: { notify: (message: string) => void }) {
         <Tile label="Journaled" value={stats ? `${stats.plannedRate.toFixed(0)}%` : undefined} note={stats ? `of trades have a plan · ${stats.needsReview} to review` : ''} />
       </section>
 
+      {coach && coach.recommendations.length > 0 && <Recommended items={coach.recommendations} completed={completed} />}
+      {coach && <CoachHabits coach={coach} />}
+
       {insights.length > 0 && <section className="card insights"><h2><Lightbulb size={15} /> What your journal says</h2><ul>{insights.map((i) => <li key={i}>{i}</li>)}</ul></section>}
 
       <div className="grid-main">
@@ -116,6 +122,8 @@ export function Journal({ notify }: { notify: (message: string) => void }) {
           </li>)}</ul> : <p className="muted small">Tag mistakes when you review a trade to see which ones keep coming back.</p>}
         </section>
       </div>
+
+      {trades && stats && stats.closed.length > 0 && <CostsCard trades={trades} closed={stats.closed.map((c) => ({ sell: c.trade, buy: c.buy, pnl: c.pnl }))} />}
 
       {stats && stats.bySetup.length > 0 && <section className="card flush">
         <div className="card-head pad"><h2>By setup</h2><span className="muted small">Closed trades</span></div>
@@ -143,7 +151,8 @@ export function Journal({ notify }: { notify: (message: string) => void }) {
               <span className="num">{t.realized_pnl !== null ? <span className={`delta ${t.realized_pnl > 0 ? 'up' : t.realized_pnl < 0 ? 'down' : ''}`}>{signedUsd(t.realized_pnl)}</span> : ''}</span>
               <span className="journal-state">{t.reviewed_at ? 'Reviewed' : t.thesis ? 'Planned' : <span className="muted">No notes</span>}<ChevronDown size={14} /></span>
             </button>
-            {open === t.id && <JournalEditor trade={t} setups={setups} mistakes={mistakes} onSaved={(saved) => { setTrades((list) => list?.map((x) => (x.id === saved.id ? { ...saved, current_account: x.current_account } : x)) ?? list); notify('Journal entry saved.') }} />}
+            {open === t.id && coach && (() => { const pm = coach.trades.find((x) => x.order_id === t.id); return pm ? <div className="pm-wrap"><PostMortem trade={pm} aiAvailable={coach.ai_available} /></div> : null })()}
+            {open === t.id && <JournalEditor trade={t} setups={setups} mistakes={mistakes} onSaved={(saved) => { setTrades((list) => list?.map((x) => (x.id === saved.id ? { ...saved, current_account: x.current_account } : x)) ?? list); notify('Journal entry saved.'); void refreshCoach() }} />}
           </li>)}</ul>}
       </section>
     </>}
@@ -190,4 +199,63 @@ function JournalEditor({ trade, setups, mistakes, onSaved }: { trade: Order; set
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="row-gap"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save entry'}</button>{trade.price_source && <span className="muted small">Filled at {usd(trade.fill_price ?? 0)} using {trade.price_source === 'twelvedata' ? 'Twelve Data' : trade.price_source === 'tiingo' ? 'Tiingo' : 'Yahoo Finance'} prices.</span>}</div>
   </form>
+}
+
+type Assumptions = { commission: number; spreadPct: number; shortRate: number; longRate: number }
+const DEFAULTS: Assumptions = { commission: 0, spreadPct: 0.05, shortRate: 24, longRate: 15 }
+const YEAR = 365 * 24 * 3600 * 1000
+
+/** What the closed paper trades would have kept in a real taxable account, under the user's own assumptions. */
+function CostsCard({ trades, closed }: { trades: Order[]; closed: { sell: Order; buy?: Order; pnl: number }[] }) {
+  const [a, setA] = useState<Assumptions>(() => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('vantiv-cost-assumptions') || '{}') } } catch { return DEFAULTS } })
+  const set = (key: keyof Assumptions, value: string) => { const next = { ...a, [key]: Math.max(0, Number(value) || 0) }; setA(next); localStorage.setItem('vantiv-cost-assumptions', JSON.stringify(next)) }
+  const r = useMemo(() => {
+    const filled = trades.filter((t) => t.fill_price !== null)
+    const costs = filled.reduce((sum, t) => sum + a.commission + (t.qty * (t.fill_price ?? 0) * a.spreadPct) / 100 / 2, 0)
+    let short = 0, long = 0
+    for (const c of closed) { const held = c.buy ? +date(c.sell.filled_at) - +date(c.buy.filled_at) : 0; if (held > YEAR) long += c.pnl; else short += c.pnl }
+    const gross = short + long
+    const costShare = (part: number) => (gross ? costs * (Math.abs(part) / (Math.abs(short) + Math.abs(long) || 1)) : 0)
+    const shortNet = short - costShare(short), longNet = long - costShare(long)
+    // Losses of one type offset gains of the other before tax.
+    let taxShort = shortNet, taxLong = longNet
+    if (taxShort < 0 && taxLong > 0) { taxLong += taxShort; taxShort = 0 } else if (taxLong < 0 && taxShort > 0) { taxShort += taxLong; taxLong = 0 }
+    const tax = Math.max(0, taxShort) * a.shortRate / 100 + Math.max(0, taxLong) * a.longRate / 100
+    const net = gross - costs - tax
+    return { gross, costs, tax, net, short, long, loss: gross - costs < 0 ? -(gross - costs) : 0, trades: filled.length }
+  }, [trades, closed, a])
+  return <section className="card costs-card">
+    <div className="card-head"><h2>If these were real trades</h2><span className="muted small">Estimate · U.S. federal tax · not tax advice</span></div>
+    <div className="costs-grid">
+      <dl className="costs-math">
+        <div><dt>Realized P&L (gross)</dt><dd>{signedUsd(r.gross)}</dd></div>
+        <div><dt>Trading costs <span className="muted">({r.trades} fills)</span></dt><dd>{signedUsd(-r.costs)}</dd></div>
+        <div><dt>Estimated tax</dt><dd>{signedUsd(-r.tax)}</dd></div>
+        <div className="total"><dt>What you’d keep</dt><dd className={r.net > 0 ? 'up' : r.net < 0 ? 'down' : ''}>{signedUsd(r.net)}</dd></div>
+      </dl>
+      <div className="costs-inputs">
+        <label className="field">Commission per trade ($)<input className="input" inputMode="decimal" defaultValue={a.commission} onChange={(e) => set('commission', e.target.value)} /></label>
+        <label className="field">Spread + slippage per round trip (%)<input className="input" inputMode="decimal" defaultValue={a.spreadPct} onChange={(e) => set('spreadPct', e.target.value)} /></label>
+        <label className="field">Short-term tax rate (%)<input className="input" inputMode="decimal" defaultValue={a.shortRate} onChange={(e) => set('shortRate', e.target.value)} /></label>
+        <label className="field">Long-term tax rate (%)<input className="input" inputMode="decimal" defaultValue={a.longRate} onChange={(e) => set('longRate', e.target.value)} /></label>
+      </div>
+    </div>
+    <p className="muted small">{r.long === 0 ? 'Every closed trade was held a year or less, so all gains count as short-term and are taxed as ordinary income.' : `Short-term ${signedUsd(r.short)} · long-term (held over a year) ${signedUsd(r.long)}.`}
+      {r.loss > 0 ? ` A net loss of ${usd(r.loss)} could offset other gains, then up to $3,000 of income a year, with the rest carried forward.` : ''} <a href="#/learn/capital-gains">How capital gains tax works</a> · <a href="#/learn/trading-costs">The real cost of trading</a></p>
+  </section>
+}
+
+/** Habits the coach detected automatically across closed trades, with what they cost. */
+function CoachHabits({ coach }: { coach: Coach }) {
+  const flagged = coach.patterns.filter((p) => p.count > 0).slice(0, 6)
+  if (!coach.trades.length) return null
+  const clean = coach.trades.filter((t) => t.flags.length === 0).length
+  return <section className="card">
+    <div className="card-head"><h2>Habits the coach found</h2><span className="muted small">Across {coach.trades.length} closed trade{coach.trades.length === 1 ? '' : 's'} · {clean} with nothing flagged</span></div>
+    {flagged.length ? <table className="table compact"><tbody>{flagged.map((p) => <tr key={p.code}>
+      <td>{p.label}</td><td className="num">{p.count}× <span className="muted">({p.share}%)</span></td>
+      <td className="num">{p.cost < 0 ? <span className="delta down">{signedUsd(p.cost)}</span> : <span className="muted">—</span>}</td>
+    </tr>)}</tbody></table> : <p className="muted small">No repeat habits so far. Keep writing a plan for every trade.</p>}
+    {coach.nudges.shown > 0 && <p className="muted small" style={{ marginTop: 10 }}>Cool-down prompts: shown {coach.nudges.shown}×, you reconsidered {coach.nudges.reconsidered}.</p>}
+  </section>
 }

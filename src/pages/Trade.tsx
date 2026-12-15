@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, NotebookPen, Plus, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
+import { IndicatorToggle, useIndicators } from '../components/Indicators'
+import { CoolDown } from '../components/CoolDown'
+import { checkOrder, loadCoach, recordNudge, type Nudge, type TradeReview } from '../lib/coach'
+import { PostMortem } from '../components/PostMortem'
 import { News } from '../components/News'
 import { fmtPct, fmtPrice, rangeLabel, ranges, stocks, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, useQuotes } from '../lib/marketData'
 import { navigate, SYMBOL_PATTERN, type WatchItem } from '../lib/hooks'
-import { riskReward, setupLabel, signedPct, signedUsd, usd, usePaper, type Side } from '../lib/paper'
+import { riskReward, setupLabel, signedPct, signedUsd, usd, usePaper, type OrderType, type Side } from '../lib/paper'
 
 type Props = { symbol?: string; watchlist: WatchItem[]; onWatch: (symbol: string) => void; notify: (message: string) => void }
 
@@ -24,6 +28,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
   const instrument = instrumentFor(symbol, watchlist.find((w) => w.symbol === symbol)?.name)
   const live = day?.data && day.data.source !== 'sample' ? day.data : undefined
   const shown = displayInstrument(instrument, chart?.data)
+  const ind = useIndicators(chart?.data?.points, range)
   const held = state?.positions.find((p) => p.symbol === symbol)
   const pending = state?.orders.filter((o) => o.status === 'pending') ?? []
   const history = state?.orders.filter((o) => o.status !== 'pending') ?? []
@@ -31,6 +36,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
   const picks = [...new Set([...watchlist.map((w) => w.symbol), ...stocks.slice(0, 8).map((s) => s.symbol)])].slice(0, 10)
 
   const [confirmReset, setConfirmReset] = useState(false)
+  const [review, setReview] = useState<{ trade: TradeReview; ai: boolean } | null>(null)
   const [resetCash, setResetCash] = useState(100_000)
 
   return <div className="page">
@@ -76,18 +82,35 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
           <label className="input-icon"><Search size={15} /><input value={lookup} onChange={(e) => setLookup(e.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="Any ticker, e.g. NVDA" aria-label="Look up a ticker" maxLength={12} /></label>
           <div className="pick-list">{picks.map((s) => <button type="button" key={s} className={`chip-btn ${s === symbol ? 'on' : ''}`} onClick={() => select(s)}>{s}</button>)}</div>
         </form>
-        {chart?.data ? <PriceChart points={chart.data.points} format={(v) => fmtPrice(shown, v)} label={`${symbol} ${rangeLabel[range]}`} height={420} />
+        <IndicatorToggle {...ind} />
+        {chart?.data ? <PriceChart points={chart.data.points} format={(v) => fmtPrice(shown, v)} label={`${symbol} ${rangeLabel[range]}`} height={400} overlays={ind.overlays} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${symbol}.` : ''}</div>}
       </section>
 
       <OrderTicket key={symbol} symbol={symbol} price={live?.last ?? null} held={held?.qty ?? 0} cash={state?.account.cash ?? 0} setups={state?.setups ?? []}
         onSubmit={async (order) => {
-          const placed = await paper.placeOrder(order)
-          notify(placed.status === 'filled'
+          const { protect, ...rest } = order
+          const placed = await paper.placeOrder(rest)
+          let message = placed.status === 'filled'
             ? `${placed.side === 'buy' ? 'Bought' : 'Sold'} ${placed.qty} ${placed.symbol} at ${usd(placed.fill_price ?? 0)}.${placed.realized_pnl !== null ? ` Realized ${signedUsd(placed.realized_pnl)}.` : ''}`
-            : `Limit order placed: ${placed.side} ${placed.qty} ${placed.symbol} at ${usd(placed.limit_price ?? 0)}.`)
+            : `${placed.order_type === 'stop' ? 'Stop' : 'Limit'} order placed: ${placed.side} ${placed.qty} ${placed.symbol} at ${usd(placed.limit_price ?? 0)}.`
+          if (protect && placed.status === 'filled' && rest.stop_price) {
+            try {
+              await paper.placeOrder({ symbol: rest.symbol, side: 'sell', qty: placed.qty, order_type: 'stop', limit_price: rest.stop_price, setup: '', thesis: `Stop-loss for the ${placed.qty}-share buy`, stop_price: null, target_price: null, confidence: null })
+              message += ` Stop-loss set at ${usd(rest.stop_price)}.`
+            } catch (err) { message += ` The stop-loss wasn’t placed: ${(err as Error).message}` }
+          }
+          notify(message)
+          if (placed.side === 'sell' && placed.status === 'filled') {
+            void loadCoach().then((c) => { const t = c.trades.find((x) => x.order_id === placed.id); if (t) setReview({ trade: t, ai: c.ai_available }) }).catch(() => null)
+          }
         }} />
     </div>
+
+    {review && <section className="card trade-review" aria-live="polite">
+      <div className="card-head"><h2>Trade review</h2><div className="row-gap"><a className="card-link-inline" href="#/journal">Open in journal</a><button className="btn btn-sm" onClick={() => setReview(null)}>Dismiss</button></div></div>
+      <PostMortem key={review.trade.order_id} trade={review.trade} aiAvailable={review.ai} />
+    </section>}
 
     <section className="card flush">
       <div className="card-head pad"><h2>Positions</h2><span className="muted small">Average-cost basis</span></div>
@@ -113,12 +136,13 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
     </section>
 
     {pending.length > 0 && <section className="card flush">
-      <div className="card-head pad"><h2>Open orders</h2><span className="muted small">Limit orders fill when the price reaches your limit</span></div>
+      <div className="card-head pad"><h2>Open orders</h2><span className="muted small">Limits fill at your price or better; stops turn into market orders when touched</span></div>
       <div className="table-scroll"><table className="table">
-        <thead><tr><th>Placed</th><th>Order</th><th className="num">Limit</th><th className="num">Last</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Placed</th><th>Order</th><th>Type</th><th className="num">Price</th><th className="num">Last</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{pending.map((o) => <tr key={o.id}>
           <td className="muted">{when(o.created_at)}</td>
           <td><span className={`side ${o.side}`}>{o.side}</span> {o.qty} <b>{o.symbol}</b></td>
+          <td>{o.order_type === 'stop' ? (o.side === 'sell' ? 'Stop-loss' : 'Buy stop') : 'Limit'}</td>
           <td className="num">{usd(o.limit_price ?? 0)}</td>
           <td className="num muted">{o.symbol === symbol && live ? usd(live.last) : '—'}</td>
           <td className="num action"><button className="btn btn-sm" onClick={() => void paper.cancelOrder(o.id).then(() => notify('Order cancelled.')).catch((e: Error) => notify(e.message))}><X size={13} /> Cancel</button></td>
@@ -135,7 +159,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
               : history.slice(0, 15).map((o) => <tr key={o.id}>
                 <td className="muted">{when(o.filled_at ?? o.created_at)}</td>
                 <td><span className={`side ${o.side}`}>{o.side}</span> {o.qty} <b>{o.symbol}</b>{o.setup && <span className="tag">{setupLabel[o.setup] ?? o.setup}</span>}</td>
-                <td className="num">{o.status === 'filled' ? usd(o.fill_price ?? 0) : <span className="muted" title={o.status_note}>{o.status}</span>}</td>
+                <td className="num">{o.status === 'filled' ? <span title={o.status_note || undefined}>{o.order_type === 'stop' && <span className="tag">stop</span>} {usd(o.fill_price ?? 0)}</span> : <span className="muted" title={o.status_note}>{o.status}</span>}</td>
                 <td className="num">{o.realized_pnl !== null ? <span className={`delta ${o.realized_pnl > 0 ? 'up' : o.realized_pnl < 0 ? 'down' : ''}`}>{signedUsd(o.realized_pnl)}</span> : ''}</td>
               </tr>)}
           </tbody>
@@ -176,13 +200,14 @@ function Tile({ label, value, note, tone = 0 }: { label: string; value?: string;
 
 type TicketProps = {
   symbol: string; price: number | null; held: number; cash: number; setups: string[]
-  onSubmit: (order: Parameters<ReturnType<typeof usePaper>['placeOrder']>[0]) => Promise<void>
+  onSubmit: (order: Parameters<ReturnType<typeof usePaper>['placeOrder']>[0] & { protect?: boolean }) => Promise<void>
 }
 
 function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProps) {
   const [side, setSide] = useState<Side>('buy')
   const [qty, setQty] = useState('10')
-  const [type, setType] = useState<'market' | 'limit'>('market')
+  const [type, setType] = useState<OrderType>('market')
+  const [protect, setProtect] = useState(true)
   const [limit, setLimit] = useState('')
   const [setup, setSetup] = useState('')
   const [thesis, setThesis] = useState('')
@@ -192,27 +217,45 @@ function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProp
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => { if (type === 'limit' && !limit && price) setLimit(price.toFixed(2)) }, [type, limit, price])
+  useEffect(() => { setLimit('') }, [type, side])
 
   const shares = Math.floor(Number(qty) || 0)
-  const entry = type === 'limit' ? num(limit) : price
+  const entry = type === 'market' ? price : num(limit)
+  // A stop that would trigger straight away is almost always a mistake.
+  const wrongStop = type === 'stop' && entry !== null && price !== null && (side === 'sell' ? entry >= price : entry <= price)
   const estimate = entry && shares > 0 ? entry * shares : null
   const rr = riskReward(side, entry, num(stop), num(target))
   const maxLoss = rr && !rr.invalid ? rr.risk * shares : null
   const tooMuch = side === 'buy' && estimate !== null && estimate > cash
   const tooMany = side === 'sell' && shares > held
   const planned = Boolean(setup || thesis.trim())
-  const valid = shares > 0 && (type === 'market' ? price !== null : entry !== null) && !tooMuch && !tooMany
+  const valid = shares > 0 && (type === 'market' ? price !== null : entry !== null) && !tooMuch && !tooMany && !wrongStop
+
+  const [held_, setHeld] = useState<{ nudges: Nudge[]; cooldown: number } | null>(null)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true); setError('')
+    // Ask the coach first. If it can't be reached, place the order as normal.
+    const check = await checkOrder({ symbol, side, qty: shares, order_type: type, limit_price: type === 'market' ? null : num(limit), stop_price: num(stop) }).catch(() => null)
+    // Only real warning signs interrupt; a missing stop alone is already hinted on the ticket.
+    if (check && check.nudges.some((n) => n.cooldown > 0 || n.code === 'oversized')) { setHeld(check); setBusy(false); return }
+    await place()
+  }
+
+  async function place() {
+    setBusy(true); setError('')
     try {
-      await onSubmit({ symbol, side, qty: shares, order_type: type, limit_price: type === 'limit' ? num(limit) : null, setup, thesis, stop_price: num(stop), target_price: num(target), confidence })
+      await onSubmit({ symbol, side, qty: shares, order_type: type, limit_price: type === 'market' ? null : num(limit), setup, thesis, stop_price: num(stop), target_price: num(target), confidence, protect: side === 'buy' && type === 'market' && protect && Boolean(num(stop)) && !rr?.invalid })
       setThesis(''); setStop(''); setTarget(''); setConfidence(null); setSetup('')
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   return <form className="card ticket" onSubmit={submit} aria-label="Order ticket">
+    {held_ && <CoolDown nudges={held_.nudges} cooldown={held_.cooldown}
+      summary={`${side === 'buy' ? 'Buy' : 'Sell'} ${shares.toLocaleString('en-US')} ${symbol}${type === 'market' ? ' at market' : ` at ${usd(num(limit) ?? 0)}`}. This is practice money, so it’s the safest place to build the habit of pausing.`}
+      onCancel={() => { void recordNudge(held_.nudges.map((n) => n.code), symbol, 'cancelled'); setHeld(null) }}
+      onProceed={() => { void recordNudge(held_.nudges.map((n) => n.code), symbol, 'proceeded'); setHeld(null); void place() }} />}
     <div className="ticket-sides" role="radiogroup" aria-label="Side">
       <button type="button" role="radio" aria-checked={side === 'buy'} className={`buy ${side === 'buy' ? 'on' : ''}`} onClick={() => setSide('buy')}><ArrowUpRight size={15} /> Buy</button>
       <button type="button" role="radio" aria-checked={side === 'sell'} className={`sell ${side === 'sell' ? 'on' : ''}`} onClick={() => setSide('sell')}><ArrowDownRight size={15} /> Sell</button>
@@ -220,11 +263,13 @@ function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProp
     <div className="ticket-row">
       <label className="field">Shares<input className="input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 7))} aria-invalid={tooMany} /></label>
       <label className="field">Order type
-        <select className="input select" value={type} onChange={(e) => setType(e.target.value as 'market' | 'limit')}><option value="market">Market</option><option value="limit">Limit</option></select>
+        <select className="input select" value={type} onChange={(e) => setType(e.target.value as OrderType)}><option value="market">Market</option><option value="limit">Limit</option><option value="stop">{side === 'sell' ? 'Stop-loss' : 'Buy stop'}</option></select>
       </label>
     </div>
-    {type === 'limit' && <label className="field">Limit price<input className="input" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} />
-      <span className="form-hint">{side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.'}</span></label>}
+    {type !== 'market' && <label className="field">{type === 'limit' ? 'Limit price' : 'Stop price'}<input className="input" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} aria-invalid={wrongStop} placeholder={type === 'stop' && price ? (side === 'sell' ? `Below ${usd(price)}` : `Above ${usd(price)}`) : undefined} />
+      <span className="form-hint">{type === 'limit' ? (side === 'buy' ? 'Buys only at this price or lower.' : 'Sells only at this price or higher.')
+        : side === 'sell' ? 'Sells at the market once the price falls to this level. In a fast drop it can fill below your stop.' : 'Buys at the market once the price rises to this level, e.g. on a breakout.'}</span></label>}
+    {wrongStop && <p className="form-hint warn">A {side === 'sell' ? 'stop-loss must be below' : 'buy stop must be above'} the current price{price ? ` (${usd(price)})` : ''}.</p>}
     <dl className="ticket-facts">
       <div><dt>{symbol} last</dt><dd>{price ? usd(price) : '—'}</dd></div>
       <div><dt>Estimated {side === 'buy' ? 'cost' : 'proceeds'}</dt><dd>{estimate ? usd(estimate) : '—'}</dd></div>
@@ -249,6 +294,7 @@ function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProp
       {rr && (rr.invalid
         ? <p className="form-hint warn">For a {side}, the stop should be {side === 'buy' ? 'below' : 'above'} the entry price.</p>
         : <p className="rr">Risk {usd(rr.risk)}/share{maxLoss ? ` · max loss ${usd(maxLoss)}` : ''}{rr.ratio ? <> · reward:risk <b className={rr.ratio >= 2 ? 'up' : rr.ratio < 1 ? 'down' : ''}>{rr.ratio.toFixed(1)} : 1</b></> : ''}</p>)}
+      {side === 'buy' && type === 'market' && num(stop) !== null && !rr?.invalid && <label className="check-row"><input type="checkbox" checked={protect} onChange={(e) => setProtect(e.target.checked)} /> Place a stop-loss order at {usd(num(stop) ?? 0)} after buying</label>}
       <div className="field">Confidence
         <div className="dots" role="radiogroup" aria-label="Confidence">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} role="radio" aria-checked={confidence === n} className={confidence !== null && n <= confidence ? 'on' : ''} onClick={() => setConfidence(confidence === n ? null : n)} aria-label={`${n} of 5`} />)}</div>
       </div>
