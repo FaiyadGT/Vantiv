@@ -27,6 +27,14 @@ const faqs = [
   { q: 'Do I need an account?', a: 'Yes. Everything in VANTIV is behind sign-in. Your watchlist, display name, completed lessons, quiz and section test scores, and preferences (theme, chart range, Learn level filter, market data source) are all saved to your account, so they follow you to any device you sign in on.' },
   { q: 'How is my account protected?', a: 'Passwords are stored only as salted scrypt hashes, never in plain text. Your sign-in uses an HttpOnly cookie that page scripts can’t read, and repeated wrong passwords are temporarily blocked. Changing your password signs out every other browser, and you can delete your account at any time from Settings.' },
   { q: 'How do lessons and quizzes work?', a: 'Each lesson ends with five questions drawn from a larger bank: two easy, two medium and one hard. Your first answer to each question counts. Score 4 or more to mark the lesson complete. You can take a fresh set as often as you like.' },
+  { q: 'How do watchlist notes and tags work?', a: 'On the Watchlist, use the notebook button on any row to write why the symbol is there and add up to eight tags, such as “Long term” or “Earnings play”. Tag chips above the table filter the list, and “Group by tag” splits it into sections. The search box also looks through your notes.' },
+  { q: 'Where do earnings and dividend dates come from?', a: 'From Yahoo Finance, refreshed every few hours. Each card says when the dates were fetched, and earnings dates marked “estimated” haven’t been confirmed by the company yet. Companies can move these dates, so check their investor relations page before relying on one.' },
+  { q: 'How do I save a chart layout?', a: 'On Paper trading, set the range, averages and RSI you want, then open Layout. Pick a chart size, choose “Make this my default” (also used on the Overview chart) or give the layout a name to save it. You can keep up to six named layouts.' },
+  { q: 'How do I save notes from a lesson?', a: 'Use Bookmark at the top of a lesson to keep it handy, or select any sentence in a lesson and choose “Save this passage” to keep it with your own note. Your notes are listed on the Learn page, at the end of each lesson and beside the order ticket on Paper trading.' },
+  { q: 'What is the trade calendar?', a: 'A month view on the Journal page showing the days you bought, sold and reviewed trades, plus earnings and ex-dividend dates for symbols you hold or watch. Pick a day (or use the arrow keys) to list everything on it, and open any trade from there.' },
+  { q: 'How do practice reports work?', a: 'On the Journal, choose Create a report, pick a date range or a finished challenge, and decide whether to include your written plans and reviews and your display name. You get a private link once. Anyone with it can view a read-only copy until it expires (1 to 90 days), and your email is never shown. Delete a report to turn its link off.' },
+  { q: 'What is the “What if?” simulator?', a: 'It replays a hypothetical buy on past prices, with an optional stop and target, so you can see how a plan would have played out. It’s a simulation: it checks closing prices only, ignores costs and dividends, uses hindsight, and never changes your paper account.' },
+  { q: 'How do milestones work?', a: 'Milestones on the Overview recognise learning (lessons, section tests, learning paths), journaling (plans and reviews, reviewing in different weeks) and good habits (stops and plans on your recent buys, completing a challenge). None are for the number of trades or the money made, so there’s no reason to trade more or take more risk to earn them.' },
   { q: 'Does VANTIV give investment advice?', a: 'No. VANTIV explains concepts and helps you organise your research. It does not make personalised recommendations. Investing involves risk, including the loss of money you invest.' },
   { q: 'Why does the market status ignore holidays?', a: 'The open/closed indicator uses regular US equity hours (9:30 AM – 4:00 PM Eastern, Monday to Friday). Exchange holidays and early closes aren’t included yet.' },
 ]
@@ -38,9 +46,10 @@ const shortcuts = [
   ['←  →', 'Step through a focused chart (hold Shift for bigger steps)'],
 ]
 
-export function Help({ onShowGuide }: { onShowGuide: () => void }) {
+export function Help({ onShowGuide, onShowTour }: { onShowGuide: () => void; onShowTour: () => void }) {
   return <div className="page narrow">
     <header className="page-head"><div><h1>Help</h1><p className="page-sub">Answers to common questions about this workspace.</p></div></header>
+    <section className="card settings-section"><div className="settings-row"><div><h2>Tour of VANTIV</h2><p>A one-minute walkthrough of the menu, search, alerts and settings. Skip it at any point with Esc.</p></div><button className="btn" onClick={onShowTour}>Take the tour</button></div></section>
     <section className="card settings-section"><div className="settings-row"><div><h2>Getting started guide</h2><p>Four steps: add a ticker, read a chart, place a paper trade and review it in the journal. Each one ticks off when you do it.</p></div><button className="btn" onClick={onShowGuide}>Show the guide</button></div></section>
     <section className="card faq">
       {faqs.map((item) => <details key={item.q}><summary>{item.q}</summary><p>{item.a}</p></details>)}

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.auth import current_user
 from backend.database import get_session
 from backend.market import SYMBOL
-from backend.models import (CoachCorrection, CoachEvent, LessonCompletion, PaperAccount, PaperBackup, PaperOrder, PriceAlert, QuizResult, User,
+from backend.models import (CoachCorrection, CoachEvent, LessonNote, WatchNote, LessonCompletion, PaperAccount, PaperBackup, PaperOrder, PriceAlert, QuizResult, User,
                             UserSettings, WatchlistItem)
 
 router = APIRouter(prefix='/api/data', tags=['your data'])
@@ -161,6 +161,8 @@ async def export_all(user: User = Depends(current_user), db: AsyncSession = Depe
     alerts = await db.scalars(select(PriceAlert).where(PriceAlert.user_id == user.id))
     events = await db.scalars(select(CoachEvent).where(CoachEvent.user_id == user.id))
     corrections = await db.scalars(select(CoachCorrection).where(CoachCorrection.user_id == user.id))
+    watch_notes = await db.scalars(select(WatchNote).where(WatchNote.user_id == user.id))
+    lesson_notes = await db.scalars(select(LessonNote).where(LessonNote.user_id == user.id).order_by(LessonNote.created_at))
     body = {
         'format': 'vantiv-export', 'version': 1, 'exported_at': datetime.now(timezone.utc).isoformat(),
         'profile': {'email': user.email, 'display_name': user.display_name, 'created_at': iso(user.created_at)},
@@ -174,6 +176,8 @@ async def export_all(user: User = Depends(current_user), db: AsyncSession = Depe
         'paper': await paper_copy(user, db),
         'alerts': [{'symbol': a.symbol, 'kind': a.kind, 'value': a.value, 'active': a.active, 'triggered_at': iso(a.triggered_at),
                     'triggered_price': a.triggered_price, 'message': a.message, 'created_at': iso(a.created_at)} for a in alerts],
+        'watchlist_notes': [{'symbol': n.symbol, 'note': n.note, 'tags': n.tags or [], 'updated_at': iso(n.updated_at)} for n in watch_notes],
+        'lesson_notes': [{'lesson_id': n.lesson_id, 'kind': n.kind, 'quote': n.quote, 'note': n.note, 'created_at': iso(n.created_at)} for n in lesson_notes],
         'coach_corrections': [{'order_id': c.order_id, 'code': c.code, 'reason': c.reason, 'note': c.note, 'created_at': iso(c.created_at)}
                               for c in corrections],
         'cooldown_prompts': [{'codes': e.codes, 'symbol': e.symbol, 'action': e.action, 'created_at': iso(e.created_at)} for e in events],

@@ -1,6 +1,10 @@
 import { ArrowRight, CandlestickChart, Check, Info, Plus, Radio } from 'lucide-react'
+import { DEFAULT_LAYOUT, heights, useLayoutIndicators } from '../components/ChartSettings'
+import type { ChartLayout } from '../lib/progress'
 import { PriceChart, Sparkline } from '../components/Chart'
 import { News } from '../components/News'
+import { Milestones } from '../components/Milestones'
+import type { QuizRecord } from '../lib/progress'
 import { FreshBadge } from '../components/Fresh'
 import { GuideCard, GuideTip } from '../components/Guide'
 import type { Guide } from '../lib/guide'
@@ -10,6 +14,7 @@ import { navigate, type WatchItem } from '../lib/hooks'
 import { lessons, topics } from '../content'
 
 type Props = {
+  results: Record<string, QuizRecord>; userId: number | null; notify: (message: string) => void
   symbol?: string
   watchlist: WatchItem[]
   loading: boolean
@@ -18,6 +23,7 @@ type Props = {
   onAdd: (symbol: string) => void
   onOpenAdd: () => void
   range: Range
+  layout?: ChartLayout | null
   onRange: (range: Range) => void
   guide: Guide
 }
@@ -27,10 +33,11 @@ function greeting() {
   return hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd, range, onRange: setRange, guide }: Props) {
+export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd, range, onRange: setRange, guide, layout, results, userId, notify }: Props) {
   const listed = watchlist.find((item) => item.symbol === symbol?.toUpperCase())
   const instrument = symbol ? instrumentFor(symbol, listed?.name) : indices[0]
   const chart = useQuotes([instrument.symbol], range)[instrument.symbol]
+  const ind = useLayoutIndicators(chart?.data?.points, layout ?? DEFAULT_LAYOUT, range)
   const data = chart?.data
   const shown = displayInstrument(instrument, data)
   const daySymbols = [...new Set([...indices, ...stocks].map((i) => i.symbol).concat(watchlist.slice(0, 7).map((i) => i.symbol), [instrument.symbol]))]
@@ -90,7 +97,9 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
           </div>
         </div>
         <GuideTip guide={guide} step="chart" onDone={guide.markChart} />
-        {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} />
+        {data && layout && (layout.sma20 || layout.sma50 || layout.rsi) && <p className="chart-layout-note muted small">Showing your default chart layout. <a href={`#/trade/${instrument.symbol}`}>Change it on the paper trading chart</a>.</p>}
+        {layout?.rsi && ind.rsi !== null && <p className="muted small">RSI(14, {ind.unit}) <b>{ind.rsi.toFixed(0)}</b></p>}
+        {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} overlays={ind.overlays} height={layout ? heights[layout.size] : undefined} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${instrument.symbol}.` : ''}</div>}
         <News symbol={data?.proxy ?? instrument.symbol} count={4} title="In the news" />
       </section>
@@ -151,5 +160,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
           : <div className="next-lesson"><h3>You've finished every lesson.</h3><p>Revisit any lesson to take a fresh quiz set.</p><a className="btn btn-sm" href="#/learn">Open library</a></div>}
       </section>
     </div>
+
+    <Milestones completed={completed} results={results} userId={userId} notify={notify} />
   </div>
 }

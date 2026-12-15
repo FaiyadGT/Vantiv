@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Logo } from '../components/Logo'
 import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, Eye, EyeOff, KeyRound, Lock, Mail, Moon, RefreshCw, ShieldCheck, Sun, User } from 'lucide-react'
 import { Sparkline } from '../components/Chart'
 import { lessons, topics } from '../content'
@@ -266,6 +267,3 @@ export function Splash() {
   return <div className="splash" role="status" aria-label="Loading"><Logo /><span className="splash-bar" /></div>
 }
 
-function Logo() {
-  return <svg className="logo" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" /><path d="M6 7l5 9 5-9" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-}

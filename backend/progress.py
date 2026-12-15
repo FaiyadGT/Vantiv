@@ -23,6 +23,7 @@ ALLOWED_SETTINGS: dict[str, set[str]] = {
     'market_source': {'auto', 'yahoo', 'twelvedata', 'tiingo', 'sample'},
     # The getting-started guide: hidden or shown, and whether the chart step was read.
     'guide': {'shown', 'dismissed', 'finished'},
+    'tour': {'done', 'skipped'},
     'guide_chart': {'done'},
     'guide_watch': {'done'},
     'learn_path': {'none', 'long-term', 'swing', 'options', 'research'},
@@ -53,7 +54,8 @@ async def snapshot(user: User, db: AsyncSession) -> dict:
     return {
         'completed': [{'lesson_id': c.lesson_id, 'completed_at': c.completed_at} for c in completions],
         'results': {r.quiz_id: {'kind': r.kind, 'best': r.best_score, 'last': r.last_score, 'total': r.total, 'attempts': r.attempts, 'updated_at': r.updated_at} for r in results},
-        'settings': prefs.data if prefs else {},
+        'settings': {k: v for k, v in (prefs.data if prefs else {}).items() if k != 'chart_layouts'},
+        'chart_layouts': (prefs.data or {}).get('chart_layouts') if prefs else None,
     }
 
 
@@ -115,7 +117,41 @@ async def update_settings(payload: dict[str, str], user: User = Depends(current_
     row.data = {**(row.data or {}), **payload}  # reassign so the JSON change is saved
     row.updated_at = now()
     await commit(db)
-    return row.data
+    return {k: v for k, v in row.data.items() if k != 'chart_layouts'}
+
+
+class ChartLayout(BaseModel):
+    range: Literal['1D', '1W', '1M', '3M', '1Y', '5Y'] = '1M'
+    sma20: bool = False
+    sma50: bool = False
+    rsi: bool = False
+    size: Literal['compact', 'standard', 'tall'] = 'standard'
+
+
+class NamedLayout(ChartLayout):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class ChartLayoutsIn(BaseModel):
+    default: ChartLayout | None = None
+    saved: list[NamedLayout] = Field(default_factory=list, max_length=6)
+
+
+@router.put('/chart-layouts')
+async def save_chart_layouts(payload: ChartLayoutsIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+    """Your default chart settings and up to six named layouts."""
+    names = [l.name.strip().lower() for l in payload.saved]
+    if len(set(names)) != len(names):
+        raise HTTPException(status_code=422, detail='Each saved layout needs a different name.')
+    row = await db.get(UserSettings, user.id)
+    if row is None:
+        row = UserSettings(user_id=user.id, data={})
+        db.add(row)
+    value = payload.model_dump()
+    row.data = {**(row.data or {}), 'chart_layouts': value}
+    row.updated_at = now()
+    await commit(db)
+    return value
 
 
 @router.post('/import')

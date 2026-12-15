@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, NotebookPen, Plus, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { EventsCard } from '../components/EventsCard'
+import { SavedNotes } from '../components/LessonNotes'
+import { useLessonNotes } from '../lib/notes'
+import { WhatIf } from '../components/WhatIf'
+import { earningsSoon, relDays, shortDate, useEvents } from '../lib/events'
+import { ArrowDownRight, ArrowUpRight, CalendarClock, NotebookPen, Plus, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
-import { IndicatorToggle, useIndicators } from '../components/Indicators'
+import { ChartSettings, DEFAULT_LAYOUT, heights, useLayoutIndicators } from '../components/ChartSettings'
+import type { ChartLayout, ChartLayouts } from '../lib/progress'
 import { CoolDown } from '../components/CoolDown'
 import { checkOrder, loadCoach, recordNudge, type Nudge, type TradeReview } from '../lib/coach'
 import { PostMortem } from '../components/PostMortem'
@@ -17,16 +23,24 @@ import { displayInstrument, instrumentFor, sourceName, useQuotes } from '../lib/
 import { navigate, SYMBOL_PATTERN, useMedia, type WatchItem } from '../lib/hooks'
 import { riskReward, setupLabel, signedPct, signedUsd, usd, usePaper, type OrderType, type Side } from '../lib/paper'
 
-type Props = { symbol?: string; watchlist: WatchItem[]; onWatch: (symbol: string) => void; notify: (message: string) => void; guide: Guide }
+type Props = { symbol?: string; watchlist: WatchItem[]; onWatch: (symbol: string) => void; notify: (message: string) => void; guide: Guide
+  layouts?: ChartLayouts | null; onSaveLayouts: (layouts: ChartLayouts) => Promise<void> }
 
 const num = (value: string) => { const n = Number(value); return value.trim() && Number.isFinite(n) && n > 0 ? n : null }
 
-export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }: Props) {
+export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide, layouts, onSaveLayouts }: Props) {
   const paper = usePaper()
+  const lessonNotes = useLessonNotes()
   const { state } = paper
   const symbol = (routeSymbol ?? watchlist[0]?.symbol ?? 'AAPL').toUpperCase()
   const [lookup, setLookup] = useState('')
-  const [range, setRange] = useState<Range>('1M')
+  // The chart opens with the user's default layout; changes here last until they leave the page unless saved.
+  const [layout, setLayout] = useState<ChartLayout>(layouts?.default ?? DEFAULT_LAYOUT)
+  const touched = useRef(false)
+  useEffect(() => { if (layouts?.default && !touched.current) setLayout(layouts.default) }, [layouts?.default])
+  const changeLayout = (next: ChartLayout) => { touched.current = true; setLayout(next) }
+  const range: Range = layout.range
+  const setRange = (r: Range) => changeLayout({ ...layout, range: r })
   const select = (next: string) => navigate('trade', next.toUpperCase(), { replace: true })
 
   const chart = useQuotes([symbol], range)[symbol]
@@ -34,8 +48,9 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }
   const instrument = instrumentFor(symbol, watchlist.find((w) => w.symbol === symbol)?.name)
   const live = day?.data && day.data.source !== 'sample' ? day.data : undefined
   const shown = displayInstrument(instrument, chart?.data)
-  const ind = useIndicators(chart?.data?.points, range)
+  const ind = useLayoutIndicators(chart?.data?.points, layout, range)
   const held = state?.positions.find((p) => p.symbol === symbol)
+  const events = useEvents([symbol, ...(state?.positions.map((p) => p.symbol) ?? [])].filter((s) => SYMBOL_PATTERN.test(s)))
   const pending = state?.orders.filter((o) => o.status === 'pending') ?? []
   const history = state?.orders.filter((o) => o.status !== 'pending') ?? []
   const watched = watchlist.some((w) => w.symbol === symbol)
@@ -108,12 +123,13 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }
           <label className="input-icon"><Search size={15} /><input value={lookup} onChange={(e) => setLookup(e.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="Any ticker, e.g. NVDA" aria-label="Look up a ticker" maxLength={12} /></label>
           <div className="pick-list">{picks.map((s) => <button type="button" key={s} className={`chip-btn ${s === symbol ? 'on' : ''}`} onClick={() => select(s)}>{s}</button>)}</div>
         </form>
-        <IndicatorToggle {...ind} />
-        {chart?.data ? <PriceChart points={chart.data.points} format={(v) => fmtPrice(shown, v)} label={`${symbol} ${rangeLabel[range]}`} height={400} overlays={ind.overlays} />
+        <ChartSettings layout={layout} onChange={changeLayout} layouts={layouts} onSave={onSaveLayouts} indicators={ind} />
+        {chart?.data ? <PriceChart points={chart.data.points} format={(v) => fmtPrice(shown, v)} label={`${symbol} ${rangeLabel[range]}`} height={heights[layout.size]} overlays={ind.overlays} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${symbol}.` : ''}</div>}
+        {SYMBOL_PATTERN.test(symbol) && <EventsCard symbol={symbol} entry={events[symbol]} />}
       </section>
 
-      <OrderTicket key={symbol} symbol={symbol} price={live?.last ?? null} held={held?.qty ?? 0} cash={state?.account.cash ?? 0} setups={state?.setups ?? []}
+      <OrderTicket key={symbol} symbol={symbol} earnings={earningsSoon(events[symbol]?.value)} price={live?.last ?? null} held={held?.qty ?? 0} cash={state?.account.cash ?? 0} setups={state?.setups ?? []}
         onSubmit={async (order) => {
           const { protect, ...rest } = order
           const placed = await paper.placeOrder(rest)
@@ -144,6 +160,10 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }
       <PostMortem key={review.order_id} trade={review} />
     </section>}
 
+    <SavedNotes notes={lessonNotes} title="Lesson notes" empty={<>Bookmark lessons or select a passage in any lesson to save it. Your saved notes show up here while you trade. <a href="#/learn">Go to Learn</a></>} />
+
+    <WhatIf symbol={symbol} />
+
     {state && <Challenges version={`${state.account.resets}-${state.orders.length}-${state.orders.filter((o) => o.status === 'filled').length}`}
       onAccountChange={() => void paper.refresh()} notify={notify} />}
 
@@ -156,7 +176,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }
             {!state ? <tr><td colSpan={8} className="muted">Loading account…</td></tr>
               : state.positions.length === 0 ? <tr><td colSpan={8} className="muted">No positions yet. Pick a ticker above and place a practice trade.</td></tr>
               : state.positions.map((p) => <tr key={p.symbol} className={p.symbol === symbol ? 'selected' : ''}>
-                <td><button className="link-cell" onClick={() => select(p.symbol)}><b>{p.symbol}</b>{p.stale && <span className="muted small" title={p.note ?? ''}>price unavailable</span>}</button></td>
+                <td><button className="link-cell" onClick={() => select(p.symbol)}><b>{p.symbol}</b>{(() => { const e = earningsSoon(events[p.symbol]?.value); return e ? <span className="tag tag-warn" title={`Earnings ${shortDate(e.date)}${e.estimated ? ' (estimated)' : ''}`}>earnings {relDays(e.days)}</span> : null })()}{p.stale && <span className="muted small" title={p.note ?? ''}>price unavailable</span>}</button></td>
                 <td className="num">{p.qty.toLocaleString('en-US')}</td>
                 <td className="num">{usd(p.avg_cost)}</td>
                 <td className="num">{usd(p.last)}</td>
@@ -239,10 +259,11 @@ function Tile({ label, value, note, tone = 0 }: { label: string; value?: string;
 
 type TicketProps = {
   symbol: string; price: number | null; held: number; cash: number; setups: string[]
+  earnings?: ReturnType<typeof earningsSoon>
   onSubmit: (order: Parameters<ReturnType<typeof usePaper>['placeOrder']>[0] & { protect?: boolean }) => Promise<void>
 }
 
-function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProps) {
+function OrderTicket({ symbol, price, held, cash, setups, earnings, onSubmit }: TicketProps) {
   const [side, setSide] = useState<Side>('buy')
   const [qty, setQty] = useState('10')
   const [type, setType] = useState<OrderType>('market')
@@ -317,6 +338,7 @@ function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProp
     {tooMuch && <p className="form-hint warn">That’s more than your cash. Try {Math.floor(cash / (entry ?? 1)).toLocaleString('en-US')} shares or fewer.</p>}
     {tooMany && <p className="form-hint warn">You hold {held} share{held === 1 ? '' : 's'}. Short selling isn’t available.</p>}
     {!price && <p className="form-hint warn">Waiting for a live price for {symbol}.</p>}
+    {earnings && <p className="form-hint warn earnings-warn" role="note"><CalendarClock size={13} aria-hidden="true" /> {symbol} reports earnings {relDays(earnings.days)} ({shortDate(earnings.date)}{earnings.estimated ? ', estimated' : ''}). Prices often jump on earnings, and a stop can fill well past its price if the stock gaps.</p>}
 
     <fieldset className="ticket-plan">
       <legend><NotebookPen size={13} /> Trade plan <span className="muted">for your journal</span></legend>

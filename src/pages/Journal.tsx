@@ -4,6 +4,8 @@ import { ChevronDown, Lightbulb, NotebookPen, RefreshCw } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
 import { PostMortem, Recommended } from '../components/PostMortem'
 import { TradeReplay } from '../components/TradeReplay'
+import { TradeCalendar } from '../components/TradeCalendar'
+import { ShareReports } from '../components/Reports'
 import { GuideTip } from '../components/Guide'
 import type { Guide } from '../lib/guide'
 import { useCoach, type Coach } from '../lib/coach'
@@ -20,7 +22,7 @@ function opening(sell: Order, trades: Order[]) {
     .sort((a, b) => +date(b.filled_at) - +date(a.filled_at))[0]
 }
 
-export function Journal({ notify, completed, guide }: { notify: (message: string) => void; completed: string[]; guide: Guide }) {
+export function Journal({ notify, completed, guide, watched }: { notify: (message: string) => void; completed: string[]; guide: Guide; watched: string[] }) {
   const { coach, refresh: refreshCoach } = useCoach()
   const narrow = useMedia('(max-width: 720px)')
   const [trades, setTrades] = useState<Order[] | null>(null)
@@ -35,6 +37,10 @@ export function Journal({ notify, completed, guide }: { notify: (message: string
     catch (err) { setError((err as Error).message) }
   }, [refreshCoach])
   useEffect(() => { void load() }, [load])
+  const openTrade = (id: number) => {
+    setFilter('all'); setOpen(id)
+    window.setTimeout(() => { const row = document.getElementById(`trade-${id}`); row?.scrollIntoView({ block: 'start', behavior: 'smooth' }); row?.querySelector<HTMLElement>('.journal-row')?.focus({ preventScroll: true }) }, 50)
+  }
 
   const stats = useMemo(() => {
     if (!trades) return null
@@ -101,7 +107,7 @@ export function Journal({ notify, completed, guide }: { notify: (message: string
         </div>
         {trades === null ? <p className="muted pad">Loading journal…</p>
           : shown.length === 0 ? <p className="muted pad">Nothing here.</p>
-          : <ul className="journal-list">{shown.map((t) => <li key={t.id} className={open === t.id ? 'open' : ''}>
+          : <ul className="journal-list">{shown.map((t) => <li key={t.id} id={`trade-${t.id}`} className={open === t.id ? 'open' : ''}>
             <button className="journal-row" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)}>
               <span className="muted">{date(t.filled_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
               <span><span className={`side ${t.side}`}>{t.side}</span> {t.qty} <b>{t.symbol}</b> @ {usd(t.fill_price ?? 0)}</span>
@@ -156,6 +162,10 @@ export function Journal({ notify, completed, guide }: { notify: (message: string
           </li>)}</ul> : <p className="muted small">Tag mistakes when you review a trade to see which ones keep coming back.</p>}
         </section>
       </div>
+
+      {trades && <TradeCalendar trades={trades} watched={watched} onOpenTrade={openTrade} />}
+
+      <ShareReports notify={notify} />
 
       {trades && stats && stats.closed.length > 0 && <CostsCard trades={trades} closed={stats.closed.map((c) => ({ sell: c.trade, buy: c.buy, pnl: c.pnl }))} />}
 

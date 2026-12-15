@@ -8,12 +8,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type QuizKind = 'lesson' | 'section'
 export type QuizRecord = { kind: QuizKind; best: number; last: number; total: number; attempts: number; updated_at?: string }
-export type UserPrefs = Partial<Record<'theme' | 'range' | 'learn_level' | 'market_source' | 'guide' | 'guide_chart' | 'guide_watch' | 'learn_path', string>>
-export type ProgressState = { completed: string[]; results: Record<string, QuizRecord>; settings: UserPrefs }
+export type UserPrefs = Partial<Record<'theme' | 'range' | 'learn_level' | 'market_source' | 'guide' | 'guide_chart' | 'guide_watch' | 'learn_path' | 'tour', string>>
+export type ChartLayout = { range: '1D' | '1W' | '1M' | '3M' | '1Y' | '5Y'; sma20: boolean; sma50: boolean; rsi: boolean; size: 'compact' | 'standard' | 'tall' }
+export type NamedLayout = ChartLayout & { name: string }
+export type ChartLayouts = { default: ChartLayout | null; saved: NamedLayout[] }
+export type ProgressState = { completed: string[]; results: Record<string, QuizRecord>; settings: UserPrefs; chartLayouts?: ChartLayouts | null }
 export type SyncStatus = 'loading' | 'saved' | 'saving' | 'offline'
 
 type Op = { method: 'PUT' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }
-type ApiProgress = { completed: { lesson_id: string }[]; results: Record<string, QuizRecord>; settings: UserPrefs }
+type ApiProgress = { completed: { lesson_id: string }[]; results: Record<string, QuizRecord>; settings: UserPrefs; chart_layouts?: ChartLayouts | null }
 
 const EMPTY: ProgressState = { completed: [], results: {}, settings: {} }
 const cacheKey = (id: number) => `vantiv-progress-${id}`
@@ -28,7 +31,7 @@ function read<T>(key: string, fallback: T): T {
 function write(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full or blocked */ }
 }
-const fromApi = (data: ApiProgress): ProgressState => ({ completed: data.completed.map((c) => c.lesson_id), results: data.results ?? {}, settings: data.settings ?? {} })
+const fromApi = (data: ApiProgress): ProgressState => ({ completed: data.completed.map((c) => c.lesson_id), results: data.results ?? {}, settings: data.settings ?? {}, chartLayouts: data.chart_layouts ?? null })
 
 /** Progress kept in this browser before it was saved to accounts. */
 function legacyProgress() {
@@ -87,9 +90,11 @@ export function useProgress(userId: number | null) {
     const id = user.current
     if (!id) return
     const queue = read<Op[]>(outboxKey(id), [])
-    // Only the latest settings change matters; merge consecutive ones.
+    // Only the latest settings change matters; merge consecutive ones. Never into queue[0] while
+    // flushing: that request is already on its way, and merging would lose this change when it's removed.
     const last = queue[queue.length - 1]
-    if (op.method === 'PATCH' && last?.method === 'PATCH') last.body = { ...(last.body as object), ...(op.body as object) }
+    const inFlight = flushing.current && queue.length === 1
+    if (op.method === 'PATCH' && last?.method === 'PATCH' && !inFlight) last.body = { ...(last.body as object), ...(op.body as object) }
     else queue.push(op)
     write(outboxKey(id), queue)
     void flush()
@@ -159,7 +164,15 @@ export function useProgress(userId: number | null) {
     enqueue({ method: 'DELETE', path: '' })
   }, [enqueue])
 
-  return { ...state, status, markComplete, recordResult, saveSetting, reset }
+  /** Chart layouts are saved straight away (not queued), since they're one small document. */
+  const saveChartLayouts = useCallback(async (layouts: ChartLayouts) => {
+    const response = await fetch('/api/progress/chart-layouts', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(layouts) })
+    const body = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : 'Couldn’t save the chart layout.')
+    setState((s) => ({ ...s, chartLayouts: body as ChartLayouts }))
+  }, [])
+
+  return { ...state, status, markComplete, recordResult, saveSetting, reset, saveChartLayouts }
 }
 
 export type Progress = ReturnType<typeof useProgress>

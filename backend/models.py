@@ -196,3 +196,42 @@ class ChallengeRun(Base):
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WatchNote(Base):
+    """Why a symbol is on the watchlist, and the tags that group it."""
+    __tablename__ = 'watch_notes'
+    __table_args__ = (UniqueConstraint('user_id', 'symbol', name='uq_watch_note'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    note: Mapped[str] = mapped_column(String(1000), default='')
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LessonNote(Base):
+    """A bookmarked lesson, or a passage saved from one with the user's own note."""
+    __tablename__ = 'lesson_notes'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    lesson_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(10))  # bookmark | snippet
+    quote: Mapped[str] = mapped_column(String(1500), default='')
+    note: Mapped[str] = mapped_column(String(1000), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PracticeReport(Base):
+    """A frozen copy of a journal period or challenge, readable by anyone holding its private link until it expires or is revoked."""
+    __tablename__ = 'practice_reports'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # sha256 of the link token; the token itself isn't stored
+    kind: Mapped[str] = mapped_column(String(10))  # journal | challenge
+    title: Mapped[str] = mapped_column(String(120))
+    data: Mapped[dict] = mapped_column(JSON)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

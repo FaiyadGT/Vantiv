@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Tour } from './components/Tour'
+import { parseUtc } from './lib/activity'
+import { Logo } from './components/Logo'
 import { Bell, BookOpen, CandlestickChart, CircleHelp, LayoutGrid, List, NotebookPen, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { Overview } from './pages/Overview'
 import { Watchlist } from './pages/Watchlist'
 import { Learn } from './pages/Learn'
 import { Settings } from './pages/Settings'
+import { ReportView } from './pages/ReportView'
 import { Help } from './pages/Help'
 import { Login, Splash } from './pages/Login'
 import { Admin } from './pages/Admin'
@@ -21,6 +25,8 @@ import { getSourcePref, setSourcePref, type SourcePref } from './lib/marketData'
 import type { Range } from './lib/market'
 import type { Level } from './content'
 
+const NEW_ACCOUNT_MS = 3 * 24 * 60 * 60 * 1000
+
 const nav: { page: Page; label: string; icon: typeof LayoutGrid }[] = [
   { page: 'overview', label: 'Overview', icon: LayoutGrid },
   { page: 'watchlist', label: 'Watchlist', icon: List },
@@ -28,7 +34,7 @@ const nav: { page: Page; label: string; icon: typeof LayoutGrid }[] = [
   { page: 'journal', label: 'Journal', icon: NotebookPen },
   { page: 'learn', label: 'Learn', icon: BookOpen },
 ]
-const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', trade: 'Paper trading', journal: 'Trade journal', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password' }
+const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', trade: 'Paper trading', journal: 'Trade journal', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password', report: 'Practice report' }
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Toast = { id: number; message: string; action?: { label: string; run: () => void } }
@@ -47,6 +53,10 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
+  // The tour changes pages behind its overlay; those changes mustn't close its menu drawer or take focus from it.
+  const touring = useRef(false)
+  touring.current = tourOpen
   const [market, setMarket] = useState(marketStatus)
   const { toast, notify, dismiss } = useToast()
   const mainRef = useRef<HTMLElement>(null)
@@ -61,11 +71,11 @@ export default function App() {
     const page = lesson ? lesson.title : test ? `${test.name} test` : titles[route.page]
     // Signed out, every route shows the sign-in screen, so the tab title should say so.
     const gate = route.page === 'admin' ? 'Admin sign in' : route.page === 'signup' ? 'Create account' : route.page === 'reset' ? 'Reset password' : 'Sign in'
-    document.title = `${signedIn && route.page !== 'reset' ? page : gate} · VANTIV`
-    setMenuOpen(false)
+    if (route.page !== 'report') document.title = `${signedIn && route.page !== 'reset' ? page : gate} · VANTIV`
+    if (!touring.current) setMenuOpen(false)
     window.scrollTo(0, 0)
     // Move focus to the new page so keyboard and screen reader users start at its top, not on the old link.
-    if (navigated.current !== null && navigated.current !== route.page) mainRef.current?.focus({ preventScroll: true })
+    if (navigated.current !== null && navigated.current !== route.page && !touring.current) mainRef.current?.focus({ preventScroll: true })
     navigated.current = route.page
   }, [route.page, route.param, signedIn])
   useEffect(() => {
@@ -122,6 +132,12 @@ export default function App() {
   const setTheme = useCallback((pref: ThemePref) => { setThemePref(pref); saveSetting('theme', pref) }, [setThemePref, saveSetting])
   const toggleTheme = useCallback(() => setTheme(theme.resolved === 'dark' ? 'light' : 'dark'), [setTheme, theme.resolved])
   const setSource = useCallback((source: SourcePref) => { setSourcePref(source); saveSetting('market_source', source) }, [saveSetting])
+  // New accounts (under three days old) get the tour once, unless they've finished or skipped it.
+  useEffect(() => {
+    if (!progressLoaded || !auth.user || progress.settings.tour) return
+    const age = Date.now() - parseUtc(auth.user.created_at).getTime()
+    if (age >= 0 && age < NEW_ACCOUNT_MS) setTourOpen(true)
+  }, [progressLoaded, auth.user, progress.settings.tour])
   const guide = useGuide({ signedIn: Boolean(auth.user), settings: progress.settings, loaded: progressLoaded, saveSetting, watchlist: watch.items, page: route.page })
   markWatchRef.current = guide.markWatch
   const range = (progress.settings.range as Range | undefined) ?? '1M'
@@ -140,6 +156,7 @@ export default function App() {
         ? [{ id: 'signout', group: 'Actions', label: 'Sign out', keywords: 'log out account', run: signOut }]
         : [{ id: 'signin', group: 'Actions', label: 'Sign in', keywords: 'log in account', run: () => navigate('signin') },
            { id: 'signup', group: 'Actions', label: 'Create account', keywords: 'register sign up', run: () => navigate('signup') }]),
+      { id: 'tour', group: 'Actions', label: 'Take the tour of VANTIV', keywords: 'tutorial walkthrough help onboarding introduction', run: () => setTourOpen(true) },
       { id: 'theme', group: 'Actions', label: `Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`, keywords: 'dark light mode appearance', run: toggleTheme },
       ...lessons.map((l) => ({ id: `lesson-${l.id}`, group: 'Lessons', label: l.title, hint: topics.find((t) => t.id === l.path)?.name, keywords: l.description, searchOnly: true, run: () => navigate('learn', l.id) })),
       ...topics.map((t) => ({ id: `test-${t.id}`, group: 'Lessons', label: `${t.name}: section test`, hint: '30 questions', keywords: 'quiz exam test', searchOnly: true, run: () => navigate('learn', `test-${t.id}`) })),
@@ -163,6 +180,8 @@ export default function App() {
     <button className="toast-close" aria-label="Dismiss" onClick={dismiss}><X size={14} /></button>
   </div>
 
+  // A shared practice report is public and read-only, so it shows without signing in.
+  if (route.page === 'report') return <><ReportView token={route.param} theme={theme.resolved} onToggleTheme={() => theme.setPref(theme.resolved === 'dark' ? 'light' : 'dark')} />{toastEl}</>
   // Nothing is shown until the visitor signs in.
   if (auth.status === 'loading') return <Splash />
   // A reset link shows its own screen even if someone is already signed in on this browser.
@@ -209,23 +228,24 @@ export default function App() {
 
       <main className="content" id="main" tabIndex={-1} ref={mainRef}>
         {route.page === 'overview' && <Overview symbol={route.param} watchlist={watch.items} loading={watch.mode === 'loading'} completed={completed} displayName={displayName} onAdd={quickAdd} onOpenAdd={() => setAddOpen(true)}
-          range={range} onRange={(r) => saveSetting('range', r)} guide={guide} />}
+          range={range} onRange={(r) => saveSetting('range', r)} guide={guide} layout={progress.chartLayouts?.default} results={progress.results} userId={auth.user?.id ?? null} notify={notify} />}
         {route.page === 'watchlist' && <Watchlist items={watch.items} mode={watch.mode} onOpenAdd={() => setAddOpen(true)} onRemove={removeSymbol} alerts={alerts} focus={route.param}
           onAddDefaults={() => { void (async () => { for (const s of [...defaultWatchlist].reverse()) await watch.add(s) })() }} />}
         {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} results={progress.results} onResult={progress.recordResult}
-          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} path={progress.settings.learn_path} onPath={(p) => saveSetting('learn_path', p)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} />}
-        {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} guide={guide} />}
-        {route.page === 'journal' && <Journal notify={notify} completed={completed} guide={guide} />}
+          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} path={progress.settings.learn_path} onPath={(p) => saveSetting('learn_path', p)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} notify={notify} />}
+        {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} guide={guide} layouts={progress.chartLayouts} onSaveLayouts={progress.saveChartLayouts} />}
+        {route.page === 'journal' && <Journal notify={notify} completed={completed} guide={guide} watched={watch.items.map((i) => i.symbol)} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
         {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
           health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}
-        {route.page === 'help' && <Help onShowGuide={() => { guide.show(); navigate('overview') }} />}
+        {route.page === 'help' && <Help onShowGuide={() => { guide.show(); navigate('overview') }} onShowTour={() => setTourOpen(true)} />}
       </main>
     </div>
 
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} extra={extraCommands} />
     {addOpen && <AddSymbolDialog existing={watch.items.map((i) => i.symbol)} onClose={() => setAddOpen(false)} onSubmit={addSymbol} />}
     {toastEl}
+    {tourOpen && <Tour name={displayName.split(' ')[0] ?? ''} onMenu={setMenuOpen} onClose={(how) => { setTourOpen(false); saveSetting('tour', how) }} />}
   </div>
 }
 
@@ -282,6 +302,3 @@ function AddSymbolDialog({ existing, onClose, onSubmit }: { existing: string[]; 
   </div>
 }
 
-function Logo() {
-  return <svg className="logo" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" /><path d="M6 7l5 9 5-9" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-}

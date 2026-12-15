@@ -17,6 +17,9 @@ from backend.alerts import router as alerts_router
 from backend.data import router as data_router
 from backend.performance import router as performance_router
 from backend.challenges import router as challenges_router
+from backend.events import router as events_router
+from backend.notes import lesson_router as lesson_notes_router, watch_router as watch_notes_router
+from backend.reports import router as reports_router
 from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -57,6 +60,10 @@ app.include_router(alerts_router)
 app.include_router(data_router)
 app.include_router(performance_router)
 app.include_router(challenges_router)
+app.include_router(events_router)
+app.include_router(watch_notes_router)
+app.include_router(lesson_notes_router)
+app.include_router(reports_router)
 
 @app.get('/api/health')
 async def health():
