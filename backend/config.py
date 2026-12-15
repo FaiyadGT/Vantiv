@@ -27,9 +27,10 @@ class Settings(BaseSettings):
     # Password reset emails, sent with Resend (resend.com). Without a key, people ask an admin for a reset link.
     resend_api_key: str = ""
     # Written trade reviews from the AI coach. Without a key the coach still flags patterns, it just doesn't write reviews.
-    # Groq (free tier available) is used when its key is set; otherwise Anthropic, if that key is set.
-    groq_api_key: str = ""
-    groq_model: str = "openai/gpt-oss-120b"
+    # OpenRouter (free models available) is used when its key is set; otherwise Anthropic, if that key is set.
+    openrouter_api_key: str = ""
+    # Comma-separated, tried in order. Keep these ":free" (or openrouter/free): any paid model listed here is billed.
+    openrouter_models: str = "google/gemma-4-31b-it:free,z-ai/glm-5.3:free,openrouter/free"
     anthropic_api_key: str = ""
     coach_model: str = "claude-opus-5-5"
     # Sender, e.g. "VANTIV <no-reply@yourdomain.com>". Resend's test sender only delivers to your own Resend email.

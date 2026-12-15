@@ -36,7 +36,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
   const picks = [...new Set([...watchlist.map((w) => w.symbol), ...stocks.slice(0, 8).map((s) => s.symbol)])].slice(0, 10)
 
   const [confirmReset, setConfirmReset] = useState(false)
-  const [review, setReview] = useState<{ trade: TradeReview; ai: boolean } | null>(null)
+  const [review, setReview] = useState<{ trade: TradeReview; ai: boolean; provider?: string } | null>(null)
   const [resetCash, setResetCash] = useState(100_000)
 
   return <div className="page">
@@ -102,14 +102,14 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
           }
           notify(message)
           if (placed.side === 'sell' && placed.status === 'filled') {
-            void loadCoach().then((c) => { const t = c.trades.find((x) => x.order_id === placed.id); if (t) setReview({ trade: t, ai: c.ai_available }) }).catch(() => null)
+            void loadCoach().then((c) => { const t = c.trades.find((x) => x.order_id === placed.id); if (t) setReview({ trade: t, ai: c.ai_available, provider: c.ai_provider }) }).catch(() => null)
           }
         }} />
     </div>
 
     {review && <section className="card trade-review" aria-live="polite">
       <div className="card-head"><h2>Trade review</h2><div className="row-gap"><a className="card-link-inline" href="#/journal">Open in journal</a><button className="btn btn-sm" onClick={() => setReview(null)}>Dismiss</button></div></div>
-      <PostMortem key={review.trade.order_id} trade={review.trade} aiAvailable={review.ai} />
+      <PostMortem key={review.trade.order_id} trade={review.trade} aiAvailable={review.ai} aiProvider={review.provider} />
     </section>}
 
     <section className="card flush">

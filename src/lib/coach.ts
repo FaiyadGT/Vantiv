@@ -13,7 +13,7 @@ export type Pattern = { code: string; label: string; count: number; cost: number
 export type Recommendation = { lesson_id: string; reason: string; codes: string[]; priority: number }
 export type Coach = {
   trades: TradeReview[]; patterns: Pattern[]; recommendations: Recommendation[]
-  nudges: { shown: number; reconsidered: number }; ai_available: boolean
+  nudges: { shown: number; reconsidered: number }; ai_available: boolean; ai_provider?: string
 }
 export type Nudge = { code: string; title: string; message: string; cooldown: number; lesson: string | null }
 export type CheckInput = { symbol: string; side: 'buy' | 'sell'; qty: number; order_type: 'market' | 'limit' | 'stop'; limit_price: number | null; stop_price: number | null }

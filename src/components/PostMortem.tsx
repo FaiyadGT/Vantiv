@@ -11,8 +11,8 @@ const held = (seconds: number | null) => {
 }
 
 /** The coach's review of one closed trade: flagged habits, what went well, and an optional written review. */
-export function PostMortem({ trade, aiAvailable, onReviewed, compact = false }: {
-  trade: TradeReview; aiAvailable: boolean; onReviewed?: (text: string) => void; compact?: boolean
+export function PostMortem({ trade, aiAvailable, aiProvider, onReviewed, compact = false }: {
+  trade: TradeReview; aiAvailable: boolean; aiProvider?: string; onReviewed?: (text: string) => void; compact?: boolean
 }) {
   const [text, setText] = useState(trade.ai_review?.text ?? '')
   const [busy, setBusy] = useState(false)
@@ -34,6 +34,7 @@ export function PostMortem({ trade, aiAvailable, onReviewed, compact = false }: 
     {lessonIds.length > 0 && <div className="pm-lessons">{lessonIds.map((id) => <a key={id} href={`#/learn/${id}`}><BookOpen size={13} /> {lessons.find((l) => l.id === id)?.title ?? id}</a>)}</div>}
     {text ? <div className="pm-ai"><span className="pm-ai-label"><Sparkles size={13} /> Coach’s review</span>{text.split(/\n{2,}/).map((para) => <p key={para}>{para}</p>)}</div>
       : aiAvailable && <div className="row-gap"><button type="button" className="btn btn-sm" onClick={() => void generate()} disabled={busy}><Sparkles size={13} /> {busy ? 'Writing review…' : 'Get a written review'}</button>
+        <span className="muted small">Sends this trade and your notes to {aiProvider || 'an AI service'} to write it.</span>
         {error && <span className="form-error">{error}</span>}</div>}
   </div>
 }
