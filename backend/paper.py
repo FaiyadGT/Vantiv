@@ -360,7 +360,9 @@ async def update_journal(order_id: int, payload: JournalUpdate, user: User = Dep
 @router.post('/reset')
 async def reset_account(payload: ResetIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
     """Start over with fresh cash. Earlier trades stay in the database but no longer count."""
+    from backend.data import save_backup  # imported here: data.py builds on this module
     account = await account_for(user, db)
+    await save_backup(user, db, 'before-reset', f'Before resetting to ${payload.starting_cash:,.0f}')
     pending = await db.scalars(select(PaperOrder).where(PaperOrder.user_id == user.id, PaperOrder.status == 'pending'))
     for order in pending:
         order.status, order.status_note = 'cancelled', 'Cancelled when the account was reset.'

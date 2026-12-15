@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type QuizKind = 'lesson' | 'section'
 export type QuizRecord = { kind: QuizKind; best: number; last: number; total: number; attempts: number; updated_at?: string }
-export type UserPrefs = Partial<Record<'theme' | 'range' | 'learn_level' | 'market_source', string>>
+export type UserPrefs = Partial<Record<'theme' | 'range' | 'learn_level' | 'market_source' | 'guide' | 'guide_chart' | 'guide_watch' | 'learn_path', string>>
 export type ProgressState = { completed: string[]; results: Record<string, QuizRecord>; settings: UserPrefs }
 export type SyncStatus = 'loading' | 'saved' | 'saving' | 'offline'
 
@@ -55,6 +55,10 @@ export function useProgress(userId: number | null) {
   const user = useRef(userId)
   user.current = userId
   const flushing = useRef(false)
+  // True until the account's copy has arrived. Saves made meanwhile mustn't mark progress as loaded,
+  // or the app would treat the (empty) cached settings as the account's and overwrite them.
+  const initialLoad = useRef(true)
+  const editsWhileLoading = useRef<UserPrefs>({})
 
   // Keep the per-account cache current.
   useEffect(() => { if (userId && status !== 'loading') write(cacheKey(userId), state) }, [userId, state, status])
@@ -65,15 +69,15 @@ export function useProgress(userId: number | null) {
     flushing.current = true
     try {
       let queue = read<Op[]>(outboxKey(id), [])
-      if (queue.length) setStatus('saving')
+      if (queue.length && !initialLoad.current) setStatus('saving')
       while (queue.length) {
         await send(queue[0])
         queue = read<Op[]>(outboxKey(id), []).slice(1)
         write(outboxKey(id), queue)
       }
-      if (user.current === id) setStatus('saved')
+      if (user.current === id && !initialLoad.current) setStatus('saved')
     } catch {
-      if (user.current === id) setStatus('offline')
+      if (user.current === id && !initialLoad.current) setStatus('offline')
     } finally {
       flushing.current = false
     }
@@ -95,6 +99,8 @@ export function useProgress(userId: number | null) {
   useEffect(() => {
     if (!userId) { setState(EMPTY); setStatus('loading'); return }
     let live = true
+    initialLoad.current = true
+    editsWhileLoading.current = {}
     setState(read(cacheKey(userId), EMPTY))
     setStatus('loading')
     ;(async () => {
@@ -108,9 +114,16 @@ export function useProgress(userId: number | null) {
         const data = fromApi(await response.json())
         if (legacy) localStorage.setItem(importedKey(userId), '1')
         else if (!localStorage.getItem(importedKey(userId))) localStorage.setItem(importedKey(userId), '1')
-        if (live) { setState(data); setStatus(read<Op[]>(outboxKey(userId), []).length ? 'saving' : 'saved') }
+        if (live) {
+          // Settings changed while loading may not be in the server's copy yet; they win over it.
+          const queued = read<Op[]>(outboxKey(userId), [])
+          initialLoad.current = false
+          setState({ ...data, settings: { ...data.settings, ...editsWhileLoading.current } })
+          setStatus(queued.length ? 'saving' : 'saved')
+          if (queued.length) void flush()
+        }
       } catch {
-        if (live) setStatus('offline') // keep showing the cached copy
+        if (live) { initialLoad.current = false; setStatus('offline') } // keep showing the cached copy
       }
     })()
     const retry = () => void flush()
@@ -136,6 +149,7 @@ export function useProgress(userId: number | null) {
   }, [enqueue])
 
   const saveSetting = useCallback((key: keyof UserPrefs, value: string) => {
+    if (initialLoad.current) editsWhileLoading.current = { ...editsWhileLoading.current, [key]: value }
     setState((s) => (s.settings[key] === value ? s : { ...s, settings: { ...s.settings, [key]: value } }))
     enqueue({ method: 'PATCH', path: '/settings', body: { [key]: value } })
   }, [enqueue])

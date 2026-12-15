@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CandlestickChart, CircleHelp, LayoutGrid, List, NotebookPen, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
+import { Bell, BookOpen, CandlestickChart, CircleHelp, LayoutGrid, List, NotebookPen, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { Overview } from './pages/Overview'
 import { Watchlist } from './pages/Watchlist'
@@ -13,8 +13,10 @@ import { Journal } from './pages/Journal'
 import { lessons, topics } from './content'
 import { defaultWatchlist, findInstrument, marketStatus, stocks } from './lib/market'
 import { initials, useAuth } from './lib/auth'
-import { navigate, SYMBOL_PATTERN, useApiHealth, useHashRoute, useLocalStorage, useTheme, useWatchlist, type Page, type Result, type ThemePref, type WatchItem } from './lib/hooks'
+import { navigate, SYMBOL_PATTERN, useApiHealth, useFocusTrap, useHashRoute, useLocalStorage, useTheme, useWatchlist, type Page, type Result, type ThemePref, type WatchItem } from './lib/hooks'
 import { useProgress } from './lib/progress'
+import { useAlerts } from './lib/alerts'
+import { useGuide } from './lib/guide'
 import { getSourcePref, setSourcePref, type SourcePref } from './lib/marketData'
 import type { Range } from './lib/market'
 import type { Level } from './content'
@@ -47,6 +49,9 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [market, setMarket] = useState(marketStatus)
   const { toast, notify, dismiss } = useToast()
+  const mainRef = useRef<HTMLElement>(null)
+  const navigated = useRef<string | null>(null)
+  const alerts = useAlerts(Boolean(auth.user), (a) => notify(`Alert: ${a.message}`, { label: 'View alerts', run: () => navigate('watchlist', 'alerts') }))
 
   useEffect(() => { const id = setInterval(() => setMarket(marketStatus()), 60_000); return () => clearInterval(id) }, [])
   const signedIn = Boolean(auth.user)
@@ -59,6 +64,9 @@ export default function App() {
     document.title = `${signedIn && route.page !== 'reset' ? page : gate} · VANTIV`
     setMenuOpen(false)
     window.scrollTo(0, 0)
+    // Move focus to the new page so keyboard and screen reader users start at its top, not on the old link.
+    if (navigated.current !== null && navigated.current !== route.page) mainRef.current?.focus({ preventScroll: true })
+    navigated.current = route.page
   }, [route.page, route.param, signedIn])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -68,9 +76,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const markWatchRef = useRef(() => {})
   const addSymbol = useCallback(async (symbol: string, name = '') => {
     const result = await watch.add(symbol, name)
-    if (result.ok) notify(result.message)
+    if (result.ok) { notify(result.message); markWatchRef.current() }
     return result
   }, [watch, notify])
 
@@ -113,6 +122,8 @@ export default function App() {
   const setTheme = useCallback((pref: ThemePref) => { setThemePref(pref); saveSetting('theme', pref) }, [setThemePref, saveSetting])
   const toggleTheme = useCallback(() => setTheme(theme.resolved === 'dark' ? 'light' : 'dark'), [setTheme, theme.resolved])
   const setSource = useCallback((source: SourcePref) => { setSourcePref(source); saveSetting('market_source', source) }, [saveSetting])
+  const guide = useGuide({ signedIn: Boolean(auth.user), settings: progress.settings, loaded: progressLoaded, saveSetting, watchlist: watch.items, page: route.page })
+  markWatchRef.current = guide.markWatch
   const range = (progress.settings.range as Range | undefined) ?? '1M'
   const learnLevel = (progress.settings.learn_level as Level | 'All' | undefined) ?? 'All'
 
@@ -163,6 +174,7 @@ export default function App() {
   const apiLabel = health.state === 'online' ? 'API connected' : health.state === 'degraded' ? 'API partially available' : health.state === 'checking' ? 'Connecting…' : 'Offline · saving locally'
 
   return <div className="shell">
+    <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); const main = document.getElementById('main'); main?.focus(); main?.scrollIntoView() }}>Skip to content</a>
     <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
       <a className="brand" href="#/overview"><Logo /> VANTIV</a>
       <nav className="nav" aria-label="Main">
@@ -184,27 +196,30 @@ export default function App() {
         <button className="icon-btn menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(true)}><Menu size={18} /></button>
         <button className="search-trigger" onClick={() => setPaletteOpen(true)}><Search size={15} /><span>Search lessons, symbols…</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
         <div className="topbar-right">
+          <a className={`icon-btn bell ${alerts.unseen ? 'ringing' : ''}`} href="#/watchlist/alerts" aria-label={alerts.unseen ? `Price alerts, ${alerts.unseen} new` : 'Price alerts'} title="Price alerts">
+            <Bell size={17} />{alerts.unseen > 0 && <span className="bell-count" aria-hidden="true">{alerts.unseen > 9 ? '9+' : alerts.unseen}</span>}
+          </a>
           <span className={`market ${market.open ? 'open' : ''}`} title={market.detail}><span className="market-dot" />{market.label}<span className="market-detail"> · {market.detail}</span></span>
           <button className="icon-btn" aria-label={`Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`} title="Toggle theme" onClick={toggleTheme}>
             {theme.resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          <a className="account-btn" href="#/settings" title={`Signed in as ${auth.user.email}`} aria-label={`Account: ${auth.user.email}`}><span className="avatar">{initials(auth.user.display_name || auth.user.email)}</span></a>
+          <a className="account-btn" href="#/settings" title={`Signed in as ${auth.user.email}`} aria-label={`${initials(auth.user.display_name || auth.user.email)}: account settings for ${auth.user.email}`}><span className="avatar">{initials(auth.user.display_name || auth.user.email)}</span></a>
         </div>
       </header>
 
-      <main className="content">
+      <main className="content" id="main" tabIndex={-1} ref={mainRef}>
         {route.page === 'overview' && <Overview symbol={route.param} watchlist={watch.items} loading={watch.mode === 'loading'} completed={completed} displayName={displayName} onAdd={quickAdd} onOpenAdd={() => setAddOpen(true)}
-          range={range} onRange={(r) => saveSetting('range', r)} />}
-        {route.page === 'watchlist' && <Watchlist items={watch.items} mode={watch.mode} onOpenAdd={() => setAddOpen(true)} onRemove={removeSymbol}
+          range={range} onRange={(r) => saveSetting('range', r)} guide={guide} />}
+        {route.page === 'watchlist' && <Watchlist items={watch.items} mode={watch.mode} onOpenAdd={() => setAddOpen(true)} onRemove={removeSymbol} alerts={alerts} focus={route.param}
           onAddDefaults={() => { void (async () => { for (const s of [...defaultWatchlist].reverse()) await watch.add(s) })() }} />}
         {route.page === 'learn' && <Learn lessonId={route.param} completed={completed} onComplete={completeLesson} results={progress.results} onResult={progress.recordResult}
-          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} />}
-        {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} />}
-        {route.page === 'journal' && <Journal notify={notify} completed={completed} />}
+          level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} path={progress.settings.learn_path} onPath={(p) => saveSetting('learn_path', p)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} />}
+        {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} guide={guide} />}
+        {route.page === 'journal' && <Journal notify={notify} completed={completed} guide={guide} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
         {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
           health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}
-        {route.page === 'help' && <Help />}
+        {route.page === 'help' && <Help onShowGuide={() => { guide.show(); navigate('overview') }} />}
       </main>
     </div>
 
@@ -232,6 +247,7 @@ function AddSymbolDialog({ existing, onClose, onSubmit }: { existing: string[]; 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const known = findInstrument(symbol)
+  const trap = useFocusTrap<HTMLFormElement>()
   const suggestions = stocks.filter((s) => !existing.includes(s.symbol))
 
   useEffect(() => {
@@ -250,7 +266,7 @@ function AddSymbolDialog({ existing, onClose, onSubmit }: { existing: string[]; 
   }
 
   return <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-    <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" onSubmit={submit}>
+    <form className="dialog" ref={trap} role="dialog" aria-modal="true" aria-labelledby="add-title" onSubmit={submit}>
       <div className="dialog-head"><h2 id="add-title">Add symbol</h2><button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X size={17} /></button></div>
       <label className="field">Ticker
         <input className="input" autoFocus value={symbol} onChange={(e) => { setSymbol(e.target.value.toUpperCase().replace(/\s/g, '')); setError('') }} placeholder="e.g. NVDA" maxLength={12} list="known-symbols" autoComplete="off" required aria-invalid={Boolean(error)} />

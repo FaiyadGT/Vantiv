@@ -4,8 +4,9 @@ Three parts, all built on the user's own simulated trades:
 
 * Post-mortems: every closed trade is checked against the plan written when it was opened
   (setup, stop, target) and against the account, flagging habits such as revenge trading,
-  holding a loser past the stop or risking too much on one position. Optionally an AI model
-  writes a short review of a trade; without an API key the rule-based review still works.
+  holding a loser past the stop or risking too much on one position. Each flag carries the rule
+  it applies and the trade details that triggered it, and the user can mark a flag as wrong;
+  corrected flags stay visible but are left out of patterns and recommendations.
 * Nudges: before an order is placed, the ticket asks /check. Recent losses, rapid-fire orders,
   chasing a spike or an oversized position return a "cool-down" prompt the user has to wait out
   or confirm, and whether they went ahead is recorded.
@@ -16,15 +17,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth import current_user
-from backend.config import settings
 from backend.database import get_session
-from backend.models import CoachEvent, PaperOrder, User
+from backend.models import CoachCorrection, CoachEvent, PaperOrder, User
 from backend.paper import account_for, holdings, filled_orders, prices
 
 router = APIRouter(prefix='/api/coach', tags=['coach'])
@@ -40,6 +40,26 @@ LABELS = {
     'overtraded': 'Overtrading',
     'big-loss': 'Large loss for the account size',
 }
+# The rule behind each flag, shown with the evidence so the user can see why it fired.
+RULES = {
+    'no-plan': 'Flagged when the buy that opened the trade has neither a setup nor a written reason.',
+    'no-stop': 'Flagged when the opening buy had no stop price and no stop-loss order was placed while the position was open.',
+    'ignored-stop': 'Flagged when a losing trade was sold by hand more than 1% below the planned stop.',
+    'held-loser': 'Compared with your other trades: flagged when a loss is more than twice your average win, or the loser was held over three times as long as your typical winner (and over an hour).',
+    'oversized': 'Flagged when the planned risk (entry minus stop, times shares) is over 2% of the account, or, without a stop, the position is over 25% of the account.',
+    'revenge-trade': 'Flagged when a buy came within 30 minutes of a losing sale and was either more than 20% bigger than the losing position or had no written plan.',
+    'exited-early': 'Flagged when a winning trade was sold less than halfway from the entry to the planned target.',
+    'overtraded': 'Flagged when there were more than 10 fills on the day the trade was opened.',
+    'big-loss': 'Flagged when the loss on the trade is more than 2% of the account value at the time.',
+}
+CORRECTION_REASONS = {
+    'wrong-data': 'The trade details it used are wrong',
+    'had-plan': 'I had a plan or stop that isn’t recorded here',
+    'intended': 'It was deliberate and part of my plan',
+    'not-applicable': 'The rule doesn’t fit this kind of trade',
+    'other': 'Something else',
+}
+
 # What to study for each habit, in priority order.
 LESSONS = {
     'oversized': ['position-sizing'],
@@ -154,17 +174,26 @@ def review_trade(sell: PaperOrder, pos: dict, pnl: float, equity: float, fills_p
     flags: list[dict] = []
     good: list[str] = []
 
-    def flag(code: str, detail: str, severity: Literal['high', 'medium', 'low'] = 'medium'):
-        flags.append({'code': code, 'label': LABELS[code], 'detail': detail, 'severity': severity})
+    def flag(code: str, detail: str, severity: Literal['high', 'medium', 'low'] = 'medium', evidence: list[tuple[str, str]] | None = None):
+        flags.append({'code': code, 'label': LABELS[code], 'detail': detail, 'severity': severity, 'rule': RULES[code],
+                      'evidence': [{'label': k, 'value': v} for k, v in (evidence or [])]})
 
-    if planned is None or not (planned.thesis or planned.setup):
-        flag('no-plan', 'The entry had no setup or written reason, so there was nothing to judge the trade against.', 'low')
-    if not stop:
-        flag('no-stop', 'No stop was planned, so the exit was left to in-the-moment judgment.')
-    elif pnl < 0 and exit_price < stop * 0.99 and sell.order_type != 'stop':
+    seeded = bool(buys) and all(b.status_note == 'Challenge starting position' for b in buys)  # given by a practice challenge, not chosen
+    if seeded:
+        pass
+    elif planned is None or not (planned.thesis or planned.setup):
+        flag('no-plan', 'The entry had no setup or written reason, so there was nothing to judge the trade against.', 'low',
+             [('Opening buy', f'#{buys[-1].id}' if buys else 'not found'), ('Setup', (planned.setup if planned else '') or 'none'),
+              ('Written reason', 'yes' if planned and planned.thesis else 'none')])
+    if not stop and not seeded:
+        flag('no-stop', 'No stop was planned, so the exit was left to in-the-moment judgment.', 'medium',
+             [('Stop price on the buy', 'none'), ('Stop-loss orders while open', 'none'), ('Held from', f'{opened:%b %d %H:%M} UTC' if opened else 'unknown')])
+    elif stop and pnl < 0 and exit_price < stop * 0.99 and sell.order_type != 'stop':
         flag('ignored-stop', f'You planned to exit at {money(stop)} but sold at {money(exit_price)}, '
-                             f'{(1 - exit_price / stop) * 100:.1f}% below the stop.', 'high')
-    elif pnl < 0:
+                             f'{(1 - exit_price / stop) * 100:.1f}% below the stop.', 'high',
+             [('Planned stop', money(stop)), ('Sold at', money(exit_price)), ('Below the stop by', f'{(1 - exit_price / stop) * 100:.1f}%'),
+              ('Exit order', sell.order_type), ('Allowed slippage', '1%')])
+    elif stop and pnl < 0:
         good.append(f'Respected the stop: exited near the planned {money(stop)}.' if sell.order_type != 'stop'
                     else f'The stop-loss order closed the trade as planned at {money(exit_price)}.')
 
@@ -173,12 +202,18 @@ def review_trade(sell: PaperOrder, pos: dict, pnl: float, equity: float, fills_p
     planned_risk = (entry - stop) * pos['qty'] if stop and stop < entry else None
     if planned_risk is not None and planned_risk / equity > RISK_CAP:
         flag('oversized', f'The plan risked {money(planned_risk)}, {planned_risk / equity * 100:.1f}% of the account. '
-                          f'A common limit is 1–2%.', 'high')
+                          f'A common limit is 1–2%.', 'high',
+             [('Average entry', money(entry)), ('Planned stop', money(stop)), ('Shares', f'{pos["qty"]:,}'),
+              ('Planned risk', money(planned_risk)), ('Account value then', money(equity)), ('Limit', f'{RISK_CAP * 100:.0f}% = {money(equity * RISK_CAP)}')])
     elif position_share > POSITION_CAP:
         flag('oversized', f'This position was {position_share * 100:.0f}% of the account '
-                          f'({money(position_value)} of about {money(equity)}).', 'high' if position_share > 0.5 else 'medium')
+                          f'({money(position_value)} of about {money(equity)}).', 'high' if position_share > 0.5 else 'medium',
+             [('Position cost', money(position_value)), ('Account value then', money(equity)), ('Share of account', f'{position_share * 100:.0f}%'),
+              ('Limit', f'{POSITION_CAP * 100:.0f}%'), ('Stop', money(stop) if stop else 'none, so risk is judged by size')])
     if pnl < 0 and -pnl / equity > RISK_CAP:
-        flag('big-loss', f'This trade lost {money(-pnl)}, {-pnl / equity * 100:.1f}% of the account.', 'high')
+        flag('big-loss', f'This trade lost {money(-pnl)}, {-pnl / equity * 100:.1f}% of the account.', 'high',
+             [('Loss', money(-pnl)), ('Account value then', money(equity)), ('Share of account', f'{-pnl / equity * 100:.1f}%'),
+              ('Limit', f'{RISK_CAP * 100:.0f}% = {money(equity * RISK_CAP)}')])
     elif pnl < 0:
         good.append(f'Kept the loss small: {-pnl / equity * 100:.2f}% of the account.')
 
@@ -190,15 +225,21 @@ def review_trade(sell: PaperOrder, pos: dict, pnl: float, equity: float, fills_p
         unplanned = not (revenge.thesis or revenge.stop_price)
         if bigger or unplanned:
             flag('revenge-trade', f'Bought {minutes} min after a {money(prior.realized_pnl or 0)} loss on {prior.symbol}'
-                                  f'{", with a bigger position" if bigger else ""}{", without a written plan" if unplanned else ""}.', 'high')
+                                  f'{", with a bigger position" if bigger else ""}{", without a written plan" if unplanned else ""}.', 'high',
+                 [('Losing sale', f'{prior.symbol} {money(prior.realized_pnl or 0)} at {aware(prior.filled_at):%H:%M} UTC'),
+                  ('This buy', f'{revenge.qty:,} {revenge.symbol} at {aware(revenge.filled_at):%H:%M} UTC'), ('Gap', f'{minutes} min (window 30 min)'),
+                  ('Size vs the loser', f'{money(revenge.qty * revenge.fill_price)} vs {money(prior.qty * (prior.fill_price or 0))}'),
+                  ('Written plan', 'yes' if not unplanned else 'none')])
 
     if pnl > 0 and target and target > entry and exit_price < entry + (target - entry) * 0.5:
-        flag('exited-early', f'You sold at {money(exit_price)}, less than halfway to your {money(target)} target.', 'low')
+        flag('exited-early', f'You sold at {money(exit_price)}, less than halfway to your {money(target)} target.', 'low',
+             [('Average entry', money(entry)), ('Target', money(target)), ('Halfway point', money(entry + (target - entry) * 0.5)), ('Sold at', money(exit_price))])
     if target and exit_price >= target:
         good.append(f'Reached the planned target of {money(target)}.')
     day = opened.date().isoformat() if opened else ''
     if fills_per_day.get(day, 0) > 10:
-        flag('overtraded', f'{fills_per_day[day]} fills on the day this trade opened.', 'low')
+        flag('overtraded', f'{fills_per_day[day]} fills on the day this trade opened.', 'low',
+             [('Day', day), ('Fills that day', str(fills_per_day[day])), ('Limit', '10')])
 
     r_multiple = (exit_price - entry) / (entry - stop) if stop and stop < entry else None
     if r_multiple is not None and r_multiple >= 2:
@@ -219,6 +260,14 @@ def review_trade(sell: PaperOrder, pos: dict, pnl: float, equity: float, fills_p
     }
 
 
+def hours(seconds: float) -> str:
+    if seconds < 3600:
+        return f'{max(1, round(seconds / 60))} min'
+    if seconds < 86400 * 2:
+        return f'{seconds / 3600:.1f} h'
+    return f'{seconds / 86400:.1f} days'
+
+
 def finish_relative_checks(trades: list[dict]) -> None:
     """Checks that compare a trade with the user's other trades."""
     wins = [t for t in trades if t['pnl'] > 0]
@@ -233,7 +282,10 @@ def finish_relative_checks(trades: list[dict]) -> None:
         if -t['pnl'] > 2 * avg_win or (win_hold > 0 and held > 3 * win_hold and held > 3600):
             reason = (f'This loss ({money(-t["pnl"])}) is more than twice your average win ({money(avg_win)}).'
                       if -t['pnl'] > 2 * avg_win else 'You held this loser more than three times as long as your typical winner.')
-            t['flags'].append({'code': 'held-loser', 'label': LABELS['held-loser'], 'detail': reason, 'severity': 'medium'})
+            evidence = [('This loss', money(-t['pnl'])), ('Average win', f'{money(avg_win)} over {len(wins)} winners'),
+                        ('Held', hours(held)), ('Typical winner held', hours(win_hold))]
+            t['flags'].append({'code': 'held-loser', 'label': LABELS['held-loser'], 'detail': reason, 'severity': 'medium', 'rule': RULES['held-loser'],
+                               'evidence': [{'label': k, 'value': v} for k, v in evidence]})
 
 
 def lessons_for(trades: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -284,13 +336,65 @@ async def user_orders(user: User, db: AsyncSession) -> list[PaperOrder]:
 async def overview(user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
     account = await account_for(user, db)
     trades = analyse(await user_orders(user, db), account.starting_cash)
+    apply_corrections(trades, list(await db.scalars(select(CoachCorrection).where(CoachCorrection.user_id == user.id))))
     patterns, recommendations = lessons_for(trades)
     events = list(await db.scalars(select(CoachEvent).where(CoachEvent.user_id == user.id)))
     await db.commit()
     return {
         'trades': trades[:200], 'patterns': patterns, 'recommendations': recommendations,
         'nudges': {'shown': len(events), 'reconsidered': sum(1 for e in events if e.action == 'cancelled')},
+        'correction_reasons': CORRECTION_REASONS,
     }
+
+
+def apply_corrections(trades: list[dict], corrections: list[CoachCorrection]) -> None:
+    """Move flags the user has marked wrong into `corrected`, so patterns and lessons ignore them."""
+    by_key = {(c.order_id, c.code): c for c in corrections}
+    for t in trades:
+        kept, corrected = [], []
+        for f in t['flags']:
+            c = by_key.get((t['order_id'], f['code']))
+            if c is None:
+                kept.append(f)
+            else:
+                corrected.append({**f, 'correction': {'reason': c.reason, 'reason_label': CORRECTION_REASONS.get(c.reason, c.reason),
+                                                      'note': c.note, 'created_at': c.created_at}})
+        t['flags'], t['corrected'] = kept, corrected
+
+
+class CorrectionIn(BaseModel):
+    order_id: int
+    code: str = Field(max_length=30)
+    reason: Literal['wrong-data', 'had-plan', 'intended', 'not-applicable', 'other'] = 'other'
+    note: str = Field('', max_length=500)
+
+
+@router.post('/corrections', status_code=201)
+async def correct(payload: CorrectionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+    """Mark one observation on one trade as wrong. It stays visible, labelled, and stops counting toward patterns."""
+    if payload.code not in LABELS:
+        raise HTTPException(422, 'Unknown observation.')
+    order = await db.get(PaperOrder, payload.order_id)
+    if order is None or order.user_id != user.id:
+        raise HTTPException(404, 'Trade not found.')
+    existing = await db.scalar(select(CoachCorrection).where(CoachCorrection.user_id == user.id, CoachCorrection.order_id == payload.order_id,
+                                                             CoachCorrection.code == payload.code))
+    if existing is None:
+        existing = CoachCorrection(user_id=user.id, order_id=payload.order_id, code=payload.code)
+        db.add(existing)
+    existing.reason, existing.note = payload.reason, payload.note.strip()
+    await db.commit()
+    return {'order_id': payload.order_id, 'code': payload.code, 'reason': existing.reason, 'note': existing.note}
+
+
+@router.delete('/corrections/{order_id}/{code}', status_code=204)
+async def undo_correction(order_id: int, code: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+    result = await db.execute(delete(CoachCorrection).where(CoachCorrection.user_id == user.id, CoachCorrection.order_id == order_id,
+                                                            CoachCorrection.code == code))
+    if not result.rowcount:
+        raise HTTPException(404, 'Correction not found.')
+    await db.commit()
+    return Response(status_code=204)
 
 
 # ---------- Nudges before an order ----------

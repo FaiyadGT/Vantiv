@@ -13,6 +13,10 @@ from backend.progress import router as progress_router
 from backend.reset import router as reset_router
 from backend.paper import router as paper_router
 from backend.coach import router as coach_router
+from backend.alerts import router as alerts_router
+from backend.data import router as data_router
+from backend.performance import router as performance_router
+from backend.challenges import router as challenges_router
 from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -49,6 +53,10 @@ app.include_router(progress_router)
 app.include_router(reset_router)
 app.include_router(paper_router)
 app.include_router(coach_router)
+app.include_router(alerts_router)
+app.include_router(data_router)
+app.include_router(performance_router)
+app.include_router(challenges_router)
 
 @app.get('/api/health')
 async def health():

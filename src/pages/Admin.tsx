@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, Copy, KeyRound, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import type { Auth } from '../lib/auth'
+import { lessons } from '../content'
+import { monthYear, reviewFor } from '../contentReview'
 import { describeAgent, eventLabel, failureReason, fullTime, timeAgo, type LoginEvent } from '../lib/activity'
 
 type AdminUser = {
@@ -199,7 +201,27 @@ function Dashboard({ auth, notify, selfId }: Props & { selfId: number }) {
         </table>
       </div>
     </section>
+    <ContentReview />
   </div>
+}
+
+/** Every lesson with when it was last updated and when it's due for another look. Time-sensitive lessons come first. */
+function ContentReview() {
+  const rows = lessons.map((l) => ({ l, r: reviewFor(l.id) })).sort((a, b) => Number(b.r.overdue) - Number(a.r.overdue) || Number(b.r.timeSensitive) - Number(a.r.timeSensitive) || +a.r.due - +b.r.due)
+  const overdue = rows.filter((x) => x.r.overdue).length
+  return <section className="card flush">
+    <div className="card-head pad"><h2>Content review</h2><span className="muted small">{overdue ? `${overdue} lesson${overdue === 1 ? '' : 's'} due for review` : 'Nothing due'} · time-sensitive lessons every 6 months, others every 2 years · dates live in src/contentReview.ts</span></div>
+    <div className="table-scroll"><table className="table compact">
+      <thead><tr><th>Lesson</th><th>What can change</th><th className="num">Updated</th><th className="num">Review by</th><th className="num">Sources</th></tr></thead>
+      <tbody>{rows.map(({ l, r }) => <tr key={l.id}>
+        <td><a className="link-cell" href={`#/learn/${l.id}`}><b>{l.title}</b></a></td>
+        <td className="muted small">{r.changes ?? '—'}</td>
+        <td className="num">{monthYear(new Date(`${r.updated}T00:00:00`))}</td>
+        <td className="num">{r.overdue ? <span className="tag tag-down">Overdue</span> : monthYear(r.due)}</td>
+        <td className="num">{l.sources.length}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </section>
 }
 
 function Stat({ label, value, note }: { label: string; value?: number; note: string }) {

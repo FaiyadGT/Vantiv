@@ -1,6 +1,9 @@
 import { ArrowRight, CandlestickChart, Check, Info, Plus, Radio } from 'lucide-react'
 import { PriceChart, Sparkline } from '../components/Chart'
 import { News } from '../components/News'
+import { FreshBadge } from '../components/Fresh'
+import { GuideCard, GuideTip } from '../components/Guide'
+import type { Guide } from '../lib/guide'
 import { fmtChange, fmtPct, fmtPrice, indices, rangeLabel, ranges, stocks, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, type WatchItem } from '../lib/hooks'
@@ -16,6 +19,7 @@ type Props = {
   onOpenAdd: () => void
   range: Range
   onRange: (range: Range) => void
+  guide: Guide
 }
 
 function greeting() {
@@ -23,13 +27,13 @@ function greeting() {
   return hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd, range, onRange: setRange }: Props) {
+export function Overview({ symbol, watchlist, loading, completed, displayName, onAdd, onOpenAdd, range, onRange: setRange, guide }: Props) {
   const listed = watchlist.find((item) => item.symbol === symbol?.toUpperCase())
   const instrument = symbol ? instrumentFor(symbol, listed?.name) : indices[0]
   const chart = useQuotes([instrument.symbol], range)[instrument.symbol]
   const data = chart?.data
   const shown = displayInstrument(instrument, data)
-  const daySymbols = [...new Set([...indices, ...stocks].map((i) => i.symbol).concat(watchlist.slice(0, 7).map((i) => i.symbol)))]
+  const daySymbols = [...new Set([...indices, ...stocks].map((i) => i.symbol).concat(watchlist.slice(0, 7).map((i) => i.symbol), [instrument.symbol]))]
   const day = useQuotes(daySymbols, '1D')
   const summary = sourceSummary([chart, ...daySymbols.map((s) => day[s])])
   const watched = new Set(watchlist.map((item) => item.symbol))
@@ -49,11 +53,13 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
       </div>
     </header>
 
-    <div className="index-strip" role="tablist" aria-label="Market indices">
+    <GuideCard guide={guide} onAddTicker={onOpenAdd} />
+
+    <div className="index-strip" role="group" aria-label="Market indices: choose one to chart">
       {indices.map((index) => {
         const q = day[index.symbol]?.data
         const selected = index.symbol === instrument.symbol
-        return <button key={index.symbol} role="tab" aria-selected={selected} className={`index-cell ${selected ? 'selected' : ''}`} onClick={() => select(index.symbol)}>
+        return <button key={index.symbol} aria-pressed={selected} className={`index-cell ${selected ? 'selected' : ''}`} onClick={() => select(index.symbol)}>
           <span className="index-name">{index.name}{q?.proxy && <small> via {q.proxy}</small>}</span>
           <span className="index-value">{q ? fmtPrice(displayInstrument(index, q), q.last) : '—'}</span>
           {q ? <span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span> : <span className="delta muted">{day[index.symbol]?.status === 'error' ? 'Unavailable' : 'Loading…'}</span>}
@@ -70,6 +76,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
               <strong>{fmtPrice(shown, data.last)}</strong>
               <span className={`delta ${data.up ? 'up' : 'down'}`}>{fmtChange(shown, data.change)} ({fmtPct(data.pct)})</span>
               <span className="muted">{range === '1D' ? 'today' : rangeLabel[range]} · {data.proxy ? `via ${data.proxy} · ` : ''}{sourceName[data.source]}</span>
+              <FreshBadge entry={day[instrument.symbol]} />
             </div> : <div className="chart-price"><span className="muted">{chart?.status === 'error' ? chart.error : 'Loading prices…'}</span></div>}
           </div>
           <div className="chart-actions">
@@ -82,6 +89,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
             </div>
           </div>
         </div>
+        <GuideTip guide={guide} step="chart" onDone={guide.markChart} />
         {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${instrument.symbol}.` : ''}</div>}
         <News symbol={data?.proxy ?? instrument.symbol} count={4} title="In the news" />

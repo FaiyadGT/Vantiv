@@ -94,6 +94,7 @@ def shape(symbol: str, source: str, points: list[tuple[float, float]], *, prev_c
     return {
         'symbol': symbol, 'source': source, 'proxy': proxy, 'name': name, 'currency': currency,
         'prev_close': prev_close, 'points': [[round(t), round(v, 4)] for t, v in points],
+        'fetched_at': round(time.time()),
     }
 
 
@@ -241,6 +242,19 @@ FETCHERS = {'yahoo': yahoo, 'twelvedata': twelvedata, 'tiingo': tiingo}
 # ---------- cache ----------
 
 _cache: dict[tuple[str, str, str], tuple[float, dict | str]] = {}
+# What each provider last did on this server instance, for the status panel in Settings.
+_status: dict[str, dict[str, Any]] = {}
+
+
+def note_status(provider: str, ok: bool, message: str = '') -> None:
+    entry = _status.setdefault(provider, {'last_ok': None, 'last_error': None, 'error': '', 'ok_count': 0, 'error_count': 0})
+    if ok:
+        entry['last_ok'] = round(time.time())
+        entry['ok_count'] += 1
+    else:
+        entry['last_error'] = round(time.time())
+        entry['error'] = message
+        entry['error_count'] += 1
 
 
 def cached(provider: str, symbol: str, rng: str) -> dict | str | None:
@@ -297,10 +311,12 @@ async def load(symbols: list[str], rng: str, requested: str) -> tuple[dict[str, 
                         found[symbol] = result
                         errors.pop(symbol, None)
                         store(provider, symbol, rng, result)
+                        note_status(provider, True)
                     else:
                         message = f'{PROVIDERS[provider]["name"]}: {describe(result)}'
                         errors[symbol] = message
                         store(provider, symbol, rng, message)
+                        note_status(provider, False, describe(result))
             if all(s in found for s in symbols):
                 break
     return found, {s: m for s, m in errors.items() if s not in found}
@@ -312,7 +328,8 @@ async def load(symbols: list[str], rng: str, requested: str) -> tuple[dict[str, 
 async def providers(_: User = Depends(current_user)):
     return {
         'default': settings.market_provider,
-        'providers': [{'id': pid, **info, 'available': available(pid)} for pid, info in PROVIDERS.items()],
+        'providers': [{'id': pid, **info, 'available': available(pid), 'status': _status.get(pid)} for pid, info in PROVIDERS.items()],
+        'checked_at': round(time.time()),
     }
 
 

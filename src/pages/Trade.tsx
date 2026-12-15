@@ -6,16 +6,22 @@ import { CoolDown } from '../components/CoolDown'
 import { checkOrder, loadCoach, recordNudge, type Nudge, type TradeReview } from '../lib/coach'
 import { PostMortem } from '../components/PostMortem'
 import { News } from '../components/News'
+import { FreshBadge } from '../components/Fresh'
+import { Benchmark } from '../components/Benchmark'
+import { Challenges } from '../components/Challenges'
+import { Portfolio } from '../components/Portfolio'
+import { GuideTip } from '../components/Guide'
+import type { Guide } from '../lib/guide'
 import { fmtPct, fmtPrice, rangeLabel, ranges, stocks, type Range } from '../lib/market'
 import { displayInstrument, instrumentFor, sourceName, useQuotes } from '../lib/marketData'
-import { navigate, SYMBOL_PATTERN, type WatchItem } from '../lib/hooks'
+import { navigate, SYMBOL_PATTERN, useMedia, type WatchItem } from '../lib/hooks'
 import { riskReward, setupLabel, signedPct, signedUsd, usd, usePaper, type OrderType, type Side } from '../lib/paper'
 
-type Props = { symbol?: string; watchlist: WatchItem[]; onWatch: (symbol: string) => void; notify: (message: string) => void }
+type Props = { symbol?: string; watchlist: WatchItem[]; onWatch: (symbol: string) => void; notify: (message: string) => void; guide: Guide }
 
 const num = (value: string) => { const n = Number(value); return value.trim() && Number.isFinite(n) && n > 0 ? n : null }
 
-export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props) {
+export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide }: Props) {
   const paper = usePaper()
   const { state } = paper
   const symbol = (routeSymbol ?? watchlist[0]?.symbol ?? 'AAPL').toUpperCase()
@@ -35,6 +41,24 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
   const watched = watchlist.some((w) => w.symbol === symbol)
   const picks = [...new Set([...watchlist.map((w) => w.symbol), ...stocks.slice(0, 8).map((s) => s.symbol)])].slice(0, 10)
 
+  const narrow = useMedia('(max-width: 720px)')
+  const [ticketVisible, setTicketVisible] = useState(false)
+  useEffect(() => {
+    const ticket = document.getElementById('ticket')
+    if (!narrow || !ticket) return
+    const observer = new IntersectionObserver(([entry]) => setTicketVisible(entry.isIntersecting), { threshold: 0.15 })
+    observer.observe(ticket)
+    return () => observer.disconnect()
+  }, [narrow, symbol])
+  /** Phone shortcut: jump to the order ticket with a side chosen and the share count focused. */
+  const openTicket = (side: 'buy' | 'sell') => {
+    const ticket = document.getElementById('ticket')
+    if (!ticket) return
+    ticket.querySelector<HTMLButtonElement>(`.ticket-sides .${side}`)?.click()
+    ticket.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    setTimeout(() => ticket.querySelector<HTMLInputElement>('input[inputmode=numeric]')?.focus({ preventScroll: true }), 350)
+  }
+
   const [confirmReset, setConfirmReset] = useState(false)
   const [review, setReview] = useState<TradeReview | null>(null)
   const [resetCash, setResetCash] = useState(100_000)
@@ -51,6 +75,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
       </div>
     </header>
     {paper.error && <p className="form-error" role="alert">{paper.error}</p>}
+    <GuideTip guide={guide} step="trade" />
 
     <section className="stat-row" aria-label="Account">
       <Tile label="Account value" value={state ? usd(state.account.equity) : undefined} note={state ? `Started with ${usd(state.account.starting_cash, 0)}` : ''} />
@@ -69,6 +94,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
               <strong>{fmtPrice(shown, live?.last ?? chart.data.last)}</strong>
               {live && <span className={`delta ${live.up ? 'up' : 'down'}`}>{fmtPct(live.pct)} today</span>}
               <span className="muted">{chart.data.source === 'sample' ? 'Sample data' : sourceName[chart.data.source]}</span>
+              <FreshBadge entry={day} />
             </div> : <div className="chart-price"><span className="muted">{chart?.status === 'error' ? chart.error : 'Loading prices…'}</span></div>}
           </div>
           <div className="chart-actions">
@@ -107,10 +133,19 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
         }} />
     </div>
 
+    {narrow && !ticketVisible && <div className="mobile-trade-bar" role="region" aria-label="Quick order">
+      <span className="mtb-quote"><b>{symbol}</b>{live && <span className="muted"> {usd(live.last)}</span>}</span>
+      <button className="btn btn-buy" onClick={() => openTicket('buy')}>Buy</button>
+      <button className="btn btn-sell" onClick={() => openTicket('sell')} disabled={!held}>Sell</button>
+    </div>}
+
     {review && <section className="card trade-review" aria-live="polite">
       <div className="card-head"><h2>Trade review</h2><div className="row-gap"><a className="card-link-inline" href="#/journal">Open in journal</a><button className="btn btn-sm" onClick={() => setReview(null)}>Dismiss</button></div></div>
       <PostMortem key={review.order_id} trade={review} />
     </section>}
+
+    {state && <Challenges version={`${state.account.resets}-${state.orders.length}-${state.orders.filter((o) => o.status === 'filled').length}`}
+      onAccountChange={() => void paper.refresh()} notify={notify} />}
 
     <section className="card flush">
       <div className="card-head pad"><h2>Positions</h2><span className="muted small">Average-cost basis</span></div>
@@ -134,6 +169,10 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify }: Props
         </table>
       </div>
     </section>
+
+    {state && <Portfolio state={state} />}
+
+    {state && <Benchmark version={`${state.account.resets}-${state.orders.filter((o) => o.status === 'filled').length}`} />}
 
     {pending.length > 0 && <section className="card flush">
       <div className="card-head pad"><h2>Open orders</h2><span className="muted small">Limits fill at your price or better; stops turn into market orders when touched</span></div>
@@ -251,7 +290,7 @@ function OrderTicket({ symbol, price, held, cash, setups, onSubmit }: TicketProp
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
-  return <form className="card ticket" onSubmit={submit} aria-label="Order ticket">
+  return <form className="card ticket" id="ticket" onSubmit={submit} aria-label="Order ticket">
     {held_ && <CoolDown nudges={held_.nudges} cooldown={held_.cooldown}
       summary={`${side === 'buy' ? 'Buy' : 'Sell'} ${shares.toLocaleString('en-US')} ${symbol}${type === 'market' ? ' at market' : ` at ${usd(num(limit) ?? 0)}`}. This is practice money, so it’s the safest place to build the habit of pausing.`}
       onCancel={() => { void recordNudge(held_.nudges.map((n) => n.code), symbol, 'cancelled'); setHeld(null) }}

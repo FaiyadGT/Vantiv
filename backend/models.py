@@ -138,3 +138,61 @@ class CoachEvent(Base):
     symbol: Mapped[str] = mapped_column(String(12), default='')
     action: Mapped[str] = mapped_column(String(10))  # proceeded | cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PriceAlert(Base):
+    """An in-app alert on a symbol. It's checked whenever the app asks for alerts and fires once, then waits to be re-armed."""
+    __tablename__ = 'price_alerts'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    # price_above | price_below | move_up | move_down | rsi_above | rsi_below | above_sma50 | below_sma50
+    kind: Mapped[str] = mapped_column(String(20))
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)  # a price, a % move or an RSI level; empty for the moving-average alerts
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    triggered_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    message: Mapped[str] = mapped_column(String(200), default='')
+    seen: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaperBackup(Base):
+    """A saved copy of a user's paper account and every order with its journal entry, so either can be restored."""
+    __tablename__ = 'paper_backups'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    # manual | before-reset | before-restore | before-import | before-challenge
+    reason: Mapped[str] = mapped_column(String(20))
+    label: Mapped[str] = mapped_column(String(80), default='')
+    order_count: Mapped[int] = mapped_column(Integer, default=0)
+    cash: Mapped[float] = mapped_column(Float, default=0)
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class CoachCorrection(Base):
+    """A coach observation the user says is wrong for a trade. It's kept with their note and left out of patterns."""
+    __tablename__ = 'coach_corrections'
+    __table_args__ = (UniqueConstraint('user_id', 'order_id', 'code', name='uq_coach_correction'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    order_id: Mapped[int] = mapped_column(Integer)
+    code: Mapped[str] = mapped_column(String(30))
+    reason: Mapped[str] = mapped_column(String(30), default='other')
+    note: Mapped[str] = mapped_column(String(500), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ChallengeRun(Base):
+    """One attempt at a practice challenge. It runs on its own paper account epoch, started by a reset."""
+    __tablename__ = 'challenge_runs'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    challenge_id: Mapped[str] = mapped_column(String(30))
+    epoch: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), default='active')  # active | finished | abandoned
+    backup_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

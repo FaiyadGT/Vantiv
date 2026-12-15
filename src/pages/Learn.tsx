@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Route, Search, X } from 'lucide-react'
 import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../content'
 import type { QuizQuestion } from '../quizQuestions'
 import { navigate } from '../lib/hooks'
 import { LessonChart } from '../components/LessonChart'
 import { Recommended } from '../components/PostMortem'
+import { monthYear, reviewFor } from '../contentReview'
+import { pathLessons, pathPosition, paths } from '../paths'
 import { useCoach } from '../lib/coach'
 import { sectionQuizId, type QuizKind, type QuizRecord } from '../lib/progress'
 
@@ -56,9 +58,41 @@ type Props = {
   results: Record<string, QuizRecord>; onResult: (quizId: string, kind: QuizKind, score: number, total: number) => void
   level: Level | 'All'; onLevel: (level: Level | 'All') => void
   watched: string[]; onWatch: (symbol: string) => void
+  path?: string; onPath: (path: string) => void
 }
 
-export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel, watched, onWatch }: Props) {
+/** Goal-based sequences of lessons. Picking one makes lessons show where they sit in it. */
+function PathPicker({ chosen, done, onPath }: { chosen?: string; done: Set<string>; onPath: (path: string) => void }) {
+  return <section className="card paths" aria-labelledby="paths-title">
+    <div className="card-head"><h2 id="paths-title"><Route size={15} /> Learning paths</h2><span className="muted small">Short sequences for a goal, using the lessons below</span></div>
+    <div className="path-grid">{paths.map((p) => {
+      const list = pathLessons(p), finished = list.filter((l) => done.has(l.id)).length
+      const next = list.find((l) => !done.has(l.id)), on = chosen === p.id
+      return <div key={p.id} className={`path-card ${on ? 'on' : ''}`}>
+        <div className="path-top"><b>{p.name}</b>{on && <span className="tag">Your path</span>}</div>
+        <p>{p.goal}</p>
+        <span className="muted small">{list.length} lessons · about {list.reduce((m, l) => m + l.minutes, 0)} min</span>
+        <span className="topic-progress"><span className="progress" role="progressbar" aria-label={`${p.name} progress`} aria-valuemin={0} aria-valuemax={list.length} aria-valuenow={finished}><i style={{ width: `${(finished / list.length) * 100}%` }} /></span><span className="small muted">{finished}/{list.length}</span></span>
+        <div className="row-gap">
+          {next ? <a className={`btn btn-sm ${on ? 'btn-primary' : ''}`} href={`#/learn/${next.id}`} onClick={() => { if (!on) onPath(p.id) }}>{finished ? 'Continue' : 'Start'}: {next.title.split(':')[0]} <ArrowRight size={13} /></a>
+            : <span className="done-tag"><CircleCheck size={13} /> Path complete</span>}
+          {on && <button className="link-btn" onClick={() => onPath('none')}>Leave path</button>}
+        </div>
+      </div>
+    })}</div>
+  </section>
+}
+
+function LessonReview({ id }: { id: string }) {
+  const r = reviewFor(id)
+  return <p className={`lesson-review ${r.timeSensitive ? 'time-sensitive' : ''}`}>
+    Last updated {monthYear(new Date(`${r.updated}T00:00:00`))}.
+    {r.timeSensitive && <> Some details here change over time: <b>{r.changes}</b>. Check the sources above for current figures before relying on them.</>}
+    {r.overdue && <> This lesson is due for a review.</>}
+  </p>
+}
+
+export function Learn({ lessonId, completed, onComplete, results, onResult, level, onLevel: setLevel, watched, onWatch, path, onPath }: Props) {
   const [query, setQuery] = useState('')
   const { coach } = useCoach()
   const bestScores: Record<string, number> = {}
@@ -113,9 +147,11 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
         </div>)}
       </aside>
 
-      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} />
+      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} path={path} />
         : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
-        : <div className="learn-home">{coach && <Recommended items={coach.recommendations} completed={completed} title="Lessons picked from your trading" limit={4} />}<section className="card lesson-intro">
+        : <div className="learn-home">{coach && <Recommended items={coach.recommendations} completed={completed} title="Lessons picked from your trading" limit={4} />}
+          <PathPicker chosen={path} done={done} onPath={onPath} />
+          <section className="card lesson-intro">
           <h2>Pick a lesson to begin</h2>
           <p>Lessons run from beginner foundations to advanced topics like valuation models, bond duration and options. Each one ends with a five-question check. Get {PASS_MARK} right on your first try to mark it complete. Each section also has a 30-question test that draws from all of its lessons. Progress is saved to your account, and lessons that address mistakes in your paper trades are recommended above.</p>
           {(() => { const next = lessons.find((l) => !done.has(l.id)) ?? lessons[0]; return <a className="btn btn-primary" href={`#/learn/${next.id}`}>{completed.length ? 'Continue with' : 'Start with'} “{next.title}” <ArrowRight size={15} /></a> })()}
@@ -143,7 +179,8 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
   </div>
 }
 
-function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore, watched, onWatch }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void; record?: QuizRecord; onScore: (score: number, total: number) => void; watched: string[]; onWatch: (symbol: string) => void }) {
+function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore, watched, onWatch, path }: { lesson: Lesson; isDone: boolean; completedIds: string[]; onComplete: () => void; record?: QuizRecord; onScore: (score: number, total: number) => void; watched: string[]; onWatch: (symbol: string) => void; path?: string }) {
+  const inPath = pathPosition(lesson.id, path && path !== 'none' ? path : undefined)
   const prereqs = (lesson.prereqs ?? []).map((id) => lessons.find((l) => l.id === id)).filter((l): l is Lesson => Boolean(l))
   const index = lessons.findIndex((l) => l.id === lesson.id)
   const prev = lessons[index - 1], next = lessons[index + 1]
@@ -152,6 +189,11 @@ function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore,
   return <article className="card lesson">
     <button className="back-link" onClick={() => navigate('learn')}><ArrowLeft size={14} /> All lessons</button>
     <p className="eyebrow">{topic} · <span className={`level-tag ${lesson.level.toLowerCase()}`}>{lesson.level}</span> · <Clock size={12} /> {lesson.minutes} min read{isDone && <span className="done-tag"><CircleCheck size={13} /> Completed</span>}{record && <span className="muted"> · Best quiz score {record.best}/{record.total}{record.attempts > 1 ? ` (${record.attempts} attempts)` : ''}</span>}</p>
+    {inPath && <nav className="path-bar" aria-label={`${inPath.path.name} learning path`}>
+      <span><Route size={13} /> <b>{inPath.path.name}</b> path · lesson {inPath.index + 1} of {inPath.total}</span>
+      <span className="path-dots" aria-hidden="true">{pathLessons(inPath.path).map((l, i) => <i key={l.id} className={`${completedIds.includes(l.id) ? 'done' : ''} ${i === inPath.index ? 'here' : ''}`} />)}</span>
+      {inPath.next ? <a href={`#/learn/${inPath.next.id}`}>Next in path: {inPath.next.title} <ArrowRight size={13} /></a> : <a href="#/learn">Last lesson in this path · choose another</a>}
+    </nav>}
     <h2 className="lesson-title">{lesson.title}</h2>
     <p className="lesson-lead">{lesson.description}</p>
     {prereqs.length > 0 && <div className="prereqs"><span>Builds on</span>{prereqs.map((p) => <a key={p.id} href={`#/learn/${p.id}`} className={completedIds.includes(p.id) ? 'done' : ''}>{completedIds.includes(p.id) && <Check size={12} strokeWidth={3} />}{p.title}</a>)}</div>}
@@ -169,7 +211,9 @@ function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore,
       passNote="Passed. This lesson is marked complete."
       onFinish={(score) => { onScore(score, QUIZ_SIZE); if (score >= PASS_MARK && !isDone) onComplete() }} />
 
-    <section className="sources"><h3>Further reading</h3><ul>{lesson.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label} <ExternalLink size={12} /></a></li>)}</ul></section>
+    <section className="sources"><h3>Sources and further reading</h3><ul>{lesson.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.label} <ExternalLink size={12} /></a></li>)}</ul>
+      <LessonReview id={lesson.id} />
+    </section>
 
     <nav className="lesson-pager">
       {prev ? <a href={`#/learn/${prev.id}`}><small>Previous</small><span><ArrowLeft size={14} /> {prev.title}</span></a> : <span />}

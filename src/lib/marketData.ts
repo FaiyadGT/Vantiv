@@ -3,11 +3,12 @@
 // same tick are batched into one call per range. If live data can't be loaded, symbols that have a
 // built-in sample fall back to it, and the source is always reported so the UI can label it.
 import { useEffect, useSyncExternalStore } from 'react'
-import { findInstrument, series as sampleSeries, type Instrument, type Point, type Range, type Series } from './market'
+import { findInstrument, marketStatus, series as sampleSeries, type Instrument, type Point, type Range, type Series } from './market'
 
 export type Source = 'yahoo' | 'twelvedata' | 'tiingo' | 'sample'
 export type SourcePref = 'auto' | Source
-export type Quote = Series & { source: Source; proxy?: string | null; name?: string | null; note?: string }
+/** `asOf` is the time of the latest price (unix seconds); `fetchedAt` is when the server got it from the provider. */
+export type Quote = Series & { source: Source; proxy?: string | null; name?: string | null; note?: string; asOf?: number; fetchedAt?: number }
 export type Entry = { status: 'loading' | 'ok' | 'error'; data?: Quote; error?: string; at: number }
 
 export const sourceName: Record<Source, string> = { yahoo: 'Yahoo Finance', twelvedata: 'Twelve Data', tiingo: 'Tiingo', sample: 'Sample data' }
@@ -68,17 +69,17 @@ function toPoints(range: Range, raw: [number, number][]): Point[] {
       if (range === '1M') tick = prev && p.dow <= prev.dow ? `${p.month} ${p.day}` : undefined
       else tick = prev && prev.month !== p.month ? p.month : undefined
     }
-    return { v, label, tick }
+    return { v, label, tick, t: raw[i][0] }
   })
 }
 
-type ApiSeries = { source: Exclude<Source, 'sample'>; proxy?: string | null; name?: string | null; prev_close?: number | null; points: [number, number][] }
+type ApiSeries = { source: Exclude<Source, 'sample'>; proxy?: string | null; name?: string | null; prev_close?: number | null; points: [number, number][]; fetched_at?: number }
 
 function build(range: Range, raw: ApiSeries): Quote {
   const points = toPoints(range, raw.points)
   const first = range === '1D' && raw.prev_close ? raw.prev_close : points[0].v
   const last = points[points.length - 1].v
-  return { points, first, last, change: last - first, pct: ((last - first) / first) * 100, up: last >= first, source: raw.source, proxy: raw.proxy, name: raw.name }
+  return { points, first, last, change: last - first, pct: ((last - first) / first) * 100, up: last >= first, source: raw.source, proxy: raw.proxy, name: raw.name, asOf: raw.points[raw.points.length - 1][0], fetchedAt: raw.fetched_at }
 }
 
 function sample(symbol: string, range: Range, note?: string): Entry | undefined {
@@ -191,3 +192,57 @@ export function sourceSummary(entries: (Entry | undefined)[]): { live: boolean; 
   const names = live.map((s) => sourceName[s]).join(' and ')
   return { live: true, text: `Prices from ${names}. May be delayed.`, detail: sources.includes('sample') ? 'Some symbols are showing sample data because live data was unavailable.' : undefined }
 }
+
+/* ---------- freshness ---------- */
+
+export type FreshState = 'live' | 'delayed' | 'closed' | 'sample' | 'error' | 'loading'
+export type Freshness = { state: FreshState; label: string; detail: string }
+
+const etTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })
+const etDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' })
+const etKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+
+/** "3:55 PM ET", with the day added when it isn't today in New York. */
+export function etStamp(seconds: number, now = Date.now()) {
+  const d = new Date(seconds * 1000)
+  const sameDay = etKey.format(d) === etKey.format(new Date(now))
+  return `${sameDay ? '' : `${etDay.format(d)}, `}${etTime.format(d)} ET`
+}
+
+export function ago(seconds: number, now = Date.now()) {
+  const mins = Math.max(0, Math.round((now / 1000 - seconds) / 60))
+  return mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 60 * 36 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`
+}
+
+/** Prices older than this during market hours are called delayed. Free feeds are usually 15 minutes behind. */
+const DELAYED_AFTER = 20 * 60
+
+/** How current a quote is: live, delayed, from the last close, sample data, or missing. Use 1D quotes for this. */
+export function freshness(entry: Entry | undefined, now = Date.now()): Freshness {
+  const q = entry?.data
+  if (!q) return entry?.status === 'error' ? { state: 'error', label: 'No data', detail: entry.error ?? 'Market data unavailable' }
+    : { state: 'loading', label: 'Loading…', detail: '' }
+  if (q.source === 'sample') return { state: 'sample', label: 'Sample data', detail: q.note ? `Not live: ${q.note}` : 'Illustrative prices, not live.' }
+  const source = sourceName[q.source]
+  if (!q.asOf) return { state: 'live', label: source, detail: `From ${source}.` }
+  const stamp = etStamp(q.asOf, now)
+  const fetched = q.fetchedAt ? ` Fetched by VANTIV ${ago(q.fetchedAt, now)}.` : ''
+  if (!marketStatus(new Date(now)).open) return { state: 'closed', label: `At close · ${stamp}`, detail: `Last price ${stamp} from ${source}. The market is closed.${fetched}` }
+  const age = now / 1000 - q.asOf
+  if (age > DELAYED_AFTER) return { state: 'delayed', label: `Delayed · ${stamp}`, detail: `Last price ${stamp} (${ago(q.asOf, now)}) from ${source}. The provider may be delayed or rate-limited.${fetched}` }
+  return { state: 'live', label: `As of ${stamp}`, detail: `Last price ${stamp} from ${source}. Free feeds can lag by up to 15 minutes.${fetched}` }
+}
+
+/** Counts of what's on screen right now, by source and state, for the data status panel. */
+export function storeSummary(now = Date.now()) {
+  const counts: Record<FreshState, number> = { live: 0, delayed: 0, closed: 0, sample: 0, error: 0, loading: 0 }
+  const bySource: Partial<Record<Source, number>> = {}
+  for (const [key, entry] of store) {
+    if (!key.endsWith('|1D')) continue
+    counts[freshness(entry, now).state]++
+    if (entry.data) bySource[entry.data.source] = (bySource[entry.data.source] ?? 0) + 1
+  }
+  return { counts, bySource }
+}
+
+export function useStoreVersion() { return useSyncExternalStore(subscribe, () => version) }

@@ -21,6 +21,11 @@ ALLOWED_SETTINGS: dict[str, set[str]] = {
     'range': {'1D', '1W', '1M', '3M', '1Y', '5Y'},
     'learn_level': {'All', 'Beginner', 'Intermediate', 'Advanced'},
     'market_source': {'auto', 'yahoo', 'twelvedata', 'tiingo', 'sample'},
+    # The getting-started guide: hidden or shown, and whether the chart step was read.
+    'guide': {'shown', 'dismissed', 'finished'},
+    'guide_chart': {'done'},
+    'guide_watch': {'done'},
+    'learn_path': {'none', 'long-term', 'swing', 'options', 'research'},
 }
 
 

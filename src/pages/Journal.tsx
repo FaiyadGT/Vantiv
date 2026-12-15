@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMedia } from '../lib/hooks'
 import { ChevronDown, Lightbulb, NotebookPen, RefreshCw } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
 import { PostMortem, Recommended } from '../components/PostMortem'
+import { TradeReplay } from '../components/TradeReplay'
+import { GuideTip } from '../components/Guide'
+import type { Guide } from '../lib/guide'
 import { useCoach, type Coach } from '../lib/coach'
 import type { Point } from '../lib/market'
 import { loadJournal, mistakeLabel, saveJournalEntry, setupLabel, signedUsd, usd, type JournalInput, type Order } from '../lib/paper'
@@ -16,8 +20,9 @@ function opening(sell: Order, trades: Order[]) {
     .sort((a, b) => +date(b.filled_at) - +date(a.filled_at))[0]
 }
 
-export function Journal({ notify, completed }: { notify: (message: string) => void; completed: string[] }) {
+export function Journal({ notify, completed, guide }: { notify: (message: string) => void; completed: string[]; guide: Guide }) {
   const { coach, refresh: refreshCoach } = useCoach()
+  const narrow = useMedia('(max-width: 720px)')
   const [trades, setTrades] = useState<Order[] | null>(null)
   const [setups, setSetups] = useState<string[]>([])
   const [mistakes, setMistakes] = useState<string[]>([])
@@ -84,18 +89,47 @@ export function Journal({ notify, completed }: { notify: (message: string) => vo
   const shown = (trades ?? []).filter((t) => filter === 'all' || (filter === 'buys' ? t.side === 'buy'
     : filter === 'review' ? t.side === 'sell' && !t.reviewed_at : filter === 'winners' ? (t.realized_pnl ?? 0) > 0 : (t.realized_pnl ?? 0) < 0))
 
+  // On a phone the trade list comes first, so reviewing a trade doesn't mean scrolling past every chart.
+  const tradeList = <>
+      <section className="card flush journal-trades" id="journal-trades">
+        <div className="card-head pad">
+          <h2>Trades</h2>
+          <div className="segmented" role="group" aria-label="Filter trades">
+            {([['all', 'All'], ['review', `To review${stats?.needsReview ? ` (${stats.needsReview})` : ''}`], ['winners', 'Winners'], ['losers', 'Losers'], ['buys', 'Entries']] as [Filter, string][]).map(([f, label]) =>
+              <button key={f} aria-pressed={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{label}</button>)}
+          </div>
+        </div>
+        {trades === null ? <p className="muted pad">Loading journal…</p>
+          : shown.length === 0 ? <p className="muted pad">Nothing here.</p>
+          : <ul className="journal-list">{shown.map((t) => <li key={t.id} className={open === t.id ? 'open' : ''}>
+            <button className="journal-row" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)}>
+              <span className="muted">{date(t.filled_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+              <span><span className={`side ${t.side}`}>{t.side}</span> {t.qty} <b>{t.symbol}</b> @ {usd(t.fill_price ?? 0)}</span>
+              <span className="journal-tags">{t.setup && <span className="tag">{setupLabel[t.setup] ?? t.setup}</span>}{(t.mistakes ?? []).map((m) => <span key={m} className="tag tag-down">{mistakeLabel[m] ?? m}</span>)}{!t.current_account && <span className="tag">earlier account</span>}</span>
+              <span className="num">{t.realized_pnl !== null ? <span className={`delta ${t.realized_pnl > 0 ? 'up' : t.realized_pnl < 0 ? 'down' : ''}`}>{signedUsd(t.realized_pnl)}</span> : ''}</span>
+              <span className="journal-state">{t.reviewed_at ? 'Reviewed' : t.thesis ? 'Planned' : <span className="muted">No notes</span>}<ChevronDown size={14} /></span>
+            </button>
+            {open === t.id && t.filled_at && <TradeReplay trade={t} trades={trades ?? []} />}
+            {open === t.id && coach && (() => { const pm = coach.trades.find((x) => x.order_id === t.id); return pm ? <div className="pm-wrap"><PostMortem trade={pm} reasons={coach.correction_reasons} onChanged={() => void refreshCoach()} /></div> : null })()}
+            {open === t.id && <JournalEditor trade={t} setups={setups} mistakes={mistakes} onSaved={(saved) => { setTrades((list) => list?.map((x) => (x.id === saved.id ? { ...saved, current_account: x.current_account } : x)) ?? list); notify('Journal entry saved.'); void refreshCoach() }} />}
+          </li>)}</ul>}
+      </section>
+  </>
+
   return <div className="page">
     <header className="page-head">
       <div><h1>Trade journal</h1><p className="page-sub">Why you traded, how it went, and the patterns worth fixing. Built from your paper trades.</p></div>
       <div className="row-gap"><a className="btn btn-primary" href="#/trade">Place a trade</a><button className="btn" onClick={() => void load()}><RefreshCw size={14} /> Refresh</button></div>
     </header>
     {error && <p className="form-error" role="alert">{error}</p>}
+    <GuideTip guide={guide} step="review" />
 
     {trades && trades.length === 0 ? <section className="card empty large">
       <h2>No trades to review yet</h2>
       <p>Place a few paper trades and write down why you took them. Close a position to see your win rate, best setups and most common mistakes here.</p>
       <a className="btn btn-primary" href="#/trade">Open paper trading</a>
     </section> : <>
+      {narrow && tradeList}
       <section className="stat-row" aria-label="Performance">
         <Tile label="Closed trades" value={stats ? String(stats.closed.length) : undefined} note={stats ? `${stats.wins.length} won · ${stats.losses.length} lost${stats.closed.length > stats.decided ? ` · ${stats.closed.length - stats.decided} even` : ''}` : ''} />
         <Tile label="Win rate" value={stats?.decided ? `${stats.winRate.toFixed(0)}%` : '—'} note={stats?.decided ? `Avg win ${usd(stats.avgWin)} · avg loss ${usd(stats.avgLoss)}` : 'Close a position to see this'} />
@@ -133,28 +167,7 @@ export function Journal({ notify, completed }: { notify: (message: string) => vo
         </table></div>
       </section>}
 
-      <section className="card flush">
-        <div className="card-head pad">
-          <h2>Trades</h2>
-          <div className="segmented" role="group" aria-label="Filter trades">
-            {([['all', 'All'], ['review', `To review${stats?.needsReview ? ` (${stats.needsReview})` : ''}`], ['winners', 'Winners'], ['losers', 'Losers'], ['buys', 'Entries']] as [Filter, string][]).map(([f, label]) =>
-              <button key={f} aria-pressed={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{label}</button>)}
-          </div>
-        </div>
-        {trades === null ? <p className="muted pad">Loading journal…</p>
-          : shown.length === 0 ? <p className="muted pad">Nothing here.</p>
-          : <ul className="journal-list">{shown.map((t) => <li key={t.id} className={open === t.id ? 'open' : ''}>
-            <button className="journal-row" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)}>
-              <span className="muted">{date(t.filled_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-              <span><span className={`side ${t.side}`}>{t.side}</span> {t.qty} <b>{t.symbol}</b> @ {usd(t.fill_price ?? 0)}</span>
-              <span className="journal-tags">{t.setup && <span className="tag">{setupLabel[t.setup] ?? t.setup}</span>}{(t.mistakes ?? []).map((m) => <span key={m} className="tag tag-down">{mistakeLabel[m] ?? m}</span>)}{!t.current_account && <span className="tag">earlier account</span>}</span>
-              <span className="num">{t.realized_pnl !== null ? <span className={`delta ${t.realized_pnl > 0 ? 'up' : t.realized_pnl < 0 ? 'down' : ''}`}>{signedUsd(t.realized_pnl)}</span> : ''}</span>
-              <span className="journal-state">{t.reviewed_at ? 'Reviewed' : t.thesis ? 'Planned' : <span className="muted">No notes</span>}<ChevronDown size={14} /></span>
-            </button>
-            {open === t.id && coach && (() => { const pm = coach.trades.find((x) => x.order_id === t.id); return pm ? <div className="pm-wrap"><PostMortem trade={pm} /></div> : null })()}
-            {open === t.id && <JournalEditor trade={t} setups={setups} mistakes={mistakes} onSaved={(saved) => { setTrades((list) => list?.map((x) => (x.id === saved.id ? { ...saved, current_account: x.current_account } : x)) ?? list); notify('Journal entry saved.'); void refreshCoach() }} />}
-          </li>)}</ul>}
-      </section>
+      {!narrow && tradeList}
     </>}
   </div>
 }

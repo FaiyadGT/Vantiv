@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Info, Plus, Radio, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bell, Info, Plus, Radio, Search, X } from 'lucide-react'
 import { Sparkline } from '../components/Chart'
+import { FreshBadge } from '../components/Fresh'
+import { AlertsCard } from '../components/AlertsCard'
+import type { Alerts } from '../lib/alerts'
 import { fmtChange, fmtPct, fmtPrice } from '../lib/market'
 import { instrumentFor, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, type StorageMode, type WatchItem } from '../lib/hooks'
 
 type SortKey = 'symbol' | 'price' | 'change' | 'added'
-type Props = { items: WatchItem[]; mode: StorageMode; onOpenAdd: () => void; onRemove: (item: WatchItem) => void; onAddDefaults: () => void }
+type Props = { items: WatchItem[]; mode: StorageMode; onOpenAdd: () => void; onRemove: (item: WatchItem) => void; onAddDefaults: () => void; alerts: Alerts; focus?: string }
 
-export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: Props) {
+export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults, alerts, focus }: Props) {
   const [filter, setFilter] = useState('')
+  const [preset, setPreset] = useState<{ symbol: string; n: number }>()
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'added', dir: -1 })
 
   const symbols = items.map((item) => item.symbol)
@@ -66,7 +70,7 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
         </div>
         <div className="table-scroll">
           <table className="table">
-            <thead><tr>{header('symbol', 'Symbol')}{header('price', 'Price', true)}{header('change', 'Today', true)}<th className="num hide-sm">1 month</th>{header('added', 'Added', true)}<th className="num"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr>{header('symbol', 'Symbol')}{header('price', 'Price', true)}{header('change', 'Today', true)}<th className="num hide-sm">1 month</th><th className="hide-sm">Updated</th>{header('added', 'Added', true)}<th className="num"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {rows.map(({ item, inst, entry, day, month }) => <tr key={item.symbol}>
                 <td><button className="link-cell" onClick={() => navigate('overview', item.symbol)} title={entry?.status === 'error' ? entry.error : 'Open chart'}>
@@ -74,15 +78,17 @@ export function Watchlist({ items, mode, onOpenAdd, onRemove, onAddDefaults }: P
                 <td className="num">{day ? fmtPrice(inst, day.last) : <span className="muted">{entry?.status === 'error' ? '—' : '…'}</span>}</td>
                 <td className="num">{day ? <span className={`delta ${day.up ? 'up' : 'down'}`}>{fmtChange(inst, day.change)} <span className="pct">{fmtPct(day.pct)}</span></span> : <span className="muted">—</span>}</td>
                 <td className="num hide-sm">{month ? <Sparkline points={month.points} width={80} height={24} /> : <span className="muted">—</span>}</td>
+                <td className="hide-sm"><FreshBadge entry={entry} compact /></td>
                 <td className="num muted">{new Date(item.addedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
-                <td className="num action"><button className="icon-btn" aria-label={`Remove ${item.symbol}`} title="Remove" onClick={() => onRemove(item)}><X size={15} /></button></td>
+                <td className="num action"><button className="icon-btn" aria-label={`Set an alert on ${item.symbol}`} title="Set alert" onClick={() => setPreset({ symbol: item.symbol, n: (preset?.n ?? 0) + 1 })}><Bell size={15} /></button><button className="icon-btn" aria-label={`Remove ${item.symbol}`} title="Remove" onClick={() => onRemove(item)}><X size={15} /></button></td>
               </tr>)}
-              {rows.length === 0 && <tr><td colSpan={6} className="muted center">{mode === 'loading' ? 'Loading watchlist…' : `Nothing matches “${filter}”.`}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={7} className="muted center">{mode === 'loading' ? 'Loading watchlist…' : `Nothing matches “${filter}”.`}</td></tr>}
             </tbody>
           </table>
         </div>
       </section>}
     {summary && items.length > 0 && <p className="footnote">{summary.live ? <Radio size={12} /> : <Info size={12} />} {summary.text}{summary.detail ? ` ${summary.detail}` : ''}
       {symbols.some((s) => days[s]?.status === 'error') && ' Symbols marked “—” have no price data; check the ticker.'} <a href="#/settings">Change data source</a></p>}
+    {mode !== 'loading' && <AlertsCard alerts={alerts} symbols={symbols} quotes={days} preset={preset} focus={focus === 'alerts'} />}
   </div>
 }

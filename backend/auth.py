@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from backend.config import settings
 from backend.database import get_session
-from backend.models import AuthSession, CoachEvent, LessonCompletion, LoginEvent, PaperAccount, PaperOrder, PasswordReset, QuizResult, User, UserSettings, WatchlistItem
+from backend.models import AuthSession, ChallengeRun, CoachCorrection, CoachEvent, LessonCompletion, PaperBackup, PriceAlert, LoginEvent, PaperAccount, PaperOrder, PasswordReset, QuizResult, User, UserSettings, WatchlistItem
 from backend.schemas import AccountDelete, LoginEventRead, LoginRequest, PasswordChange, ProfileUpdate, RegisterRequest, UserRead
 from backend.security import (
     DUMMY_HASH, hash_password, hash_token, login_limiter_account, login_limiter_ip, new_session_token, verify_password,
@@ -164,7 +164,7 @@ async def delete_account(payload: AccountDelete, user: User = Depends(current_us
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Password is incorrect.')
     if user.is_admin and await db.scalar(select(User.id).where(User.is_admin, User.id != user.id, User.disabled.is_(False)).limit(1)) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'You are the only admin. Make someone else an admin before deleting this account.')
-    for table in (WatchlistItem, AuthSession, LoginEvent, LessonCompletion, QuizResult, UserSettings, PasswordReset, CoachEvent, PaperOrder, PaperAccount):
+    for table in (WatchlistItem, AuthSession, LoginEvent, LessonCompletion, QuizResult, UserSettings, PasswordReset, CoachEvent, PriceAlert, PaperBackup, CoachCorrection, ChallengeRun, PaperOrder, PaperAccount):
         await db.execute(delete(table).where(table.user_id == user.id))
     await db.delete(user)
     await db.commit()

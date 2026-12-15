@@ -223,3 +223,44 @@ export function useWatchlist(account: { ready: boolean; userId: number | null })
   /** Number of guest symbols copied into the account on this sign-in (0 when none). */
   return { items, mode, add, remove, synced, clearSynced: useCallback(() => setSynced(0), []) }
 }
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Keeps Tab inside a dialog while `active`, and puts focus back where it was when the dialog closes. */
+export function useFocusTrap<T extends HTMLElement>(active = true) {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    if (!active) return
+    const previous = document.activeElement as HTMLElement | null
+    const onKey = (event: KeyboardEvent) => {
+      const box = ref.current
+      if (event.key !== 'Tab' || !box) return
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement)
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1], inside = box.contains(document.activeElement)
+      if (event.shiftKey && (document.activeElement === first || !inside)) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (document.activeElement === last || !inside)) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      // If the control that opened the dialog is gone (e.g. a finished guide step), start from the page instead.
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true })
+      else document.getElementById('main')?.focus({ preventScroll: true })
+    }
+  }, [active])
+  return ref
+}
+
+/** True while the viewport matches a media query, e.g. a phone-width layout. */
+export function useMedia(query: string) {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const list = window.matchMedia(query)
+    const update = () => setMatch(list.matches)
+    update()
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [query])
+  return match
+}

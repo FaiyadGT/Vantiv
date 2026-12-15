@@ -34,11 +34,23 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Charts:** 20- and 50-period moving averages and RSI(14) on the paper trading chart and in the technical analysis lessons.
 - **Real-world costs:** the Journal estimates what your paper trades would have kept after commissions, spread and short- or long-term capital gains tax, with assumptions you can edit.
 - **Market context:** each lesson ends with "On a real chart", which shows two or three real tickers that illustrate the idea, with a note on what to look for, a live chart, recent headlines and a link to practise the idea in paper trading. The Overview and paper trading pages also show recent headlines for the selected ticker.
+- **Getting started guide:** new accounts get a four-step guide (add a ticker, read a chart, place a paper trade, review it in the journal) with tips on each page. It can be dismissed and brought back from Help.
+- **Portfolio and risk view:** on the Paper trading page, allocation by ticker, sector and asset type; concentration (largest position, top three, effective number of positions, largest sector); the loss if every stop is hit; and a "what if prices fall" scenario for the whole account, the largest position or one sector, with and without your stop orders.
+- **Trade replay:** open any trade in the Journal to see the chart around it with buy and sell markers, the stop and target, and notes on the best and worst prices while the position was held.
+- **Price alerts:** alerts on watchlist symbols for a price level, a percentage move today, RSI(14) crossing a level, or price crossing the 50-day average. They're checked while VANTIV is open and announced in the app.
+- **Data freshness:** every quote shows when its price is from and whether it's live, delayed, from the last close or sample data. Settings shows each provider's recent status.
+- **Benchmark comparison:** the paper account since its last reset next to the same cash in SPY, QQQ, VTI or DIA, with returns, the difference, the worst drop from a high and a plain explanation of the assumptions (price return only, no dividends or interest).
+- **Practice challenges:** four guided scenarios (fix a concentrated portfolio, risk 1% per trade, build a long-term core, plan every trade). Each one starts from a set portfolio, tracks its goals as you trade and ends with a review of every choice.
+- **Explainable coach:** each observation shows the rule behind it and the trade details that triggered it. Mark one as not right, with a reason and a note, and it stops counting toward habits and recommendations.
+- **Your data:** download everything as JSON or your trades and journal as CSV, and import an export file. Backups of the paper account and journal are saved automatically before resets, restores, imports and challenges (up to 20 kept), and can be restored at any time.
+- **Learning paths:** long-term investing, swing trading, options and company research, each a short ordered set of lessons with progress and a "next lesson" link.
+- **Lesson review dates:** every lesson shows when it was last updated. Lessons on taxes, trading rules and fees say what can change and are due for review every six months; the admin dashboard lists each lesson's review date.
+- **Accessibility:** keyboard navigation with a skip link and focus management, labelled controls, charts with a text summary, arrow-key reading and a data table, and colour contrast checked in both themes.
 - **Learn:** 29 lessons in 11 topics: investing basics; ETFs; taxes and costs (commissions, spreads, slippage, capital gains, losses and the wash-sale rule); market mechanics and orders (exchanges, indices, intraday/swing/long-term styles, market, limit, stop-loss, stop-limit and trailing stops); risk and psychology (position sizing, risk-to-reward, margin traps, writing and following a plan); fundamental analysis; technical analysis (candlesticks, trends, support and resistance, moving averages, RSI and MACD); valuation; portfolio risk; bonds; options. Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
 - **Everything is saved to your account**, so it follows you to any device: watchlist, display name, completed lessons, every lesson quiz and section test score (best, latest and number of attempts), and preferences (theme, chart range, Learn level filter, market data source). Changes made while the server can't be reached are kept in the browser and sent when it's back. Progress from before accounts stored it is merged in on first sign-in.
 - **Accounts:** sign up, sign in, sign out everywhere, change password, **reset a forgotten password** (by email, or with a link from an admin), delete account, and a list of your recent sign-ins.
 - **Admin dashboard:** every account that has signed up, with filters, search and each user's sessions, watchlist size and lessons completed; sign-in activity; password reset links; disabling accounts and granting admin access.
-- Light and dark themes, a command palette (Ctrl K) and a mobile layout.
+- Light and dark themes, a command palette (Ctrl K) and a mobile layout with a quick Buy/Sell bar on Paper trading and the trade list first in the Journal.
 
 ## Market data
 
@@ -76,11 +88,11 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `POST /api/auth/logout`
 - `GET /api/auth/me`, `PATCH /api/auth/me` with `{ "display_name" }`
 - `POST /api/auth/password` with `{ "current_password", "new_password" }` (signs out other sessions)
-- `POST /api/auth/delete-account` with `{ "password" }` (also deletes the account's watchlist, progress, settings, paper account and journal)
+- `POST /api/auth/delete-account` with `{ "password" }` (also deletes the account's watchlist, progress, settings, paper account, journal, alerts, backups and challenge history)
 - `POST /api/auth/forgot` with `{ "email" }`: emails a reset link if email is set up (same answer whether or not the account exists; 3 per email per hour)
 - `GET /api/auth/reset/{token}`: whether a reset link is still valid; `POST /api/auth/reset` with `{ "token", "password" }`: sets the new password, signs out every other session and signs in
 - `GET /api/progress`: completed lessons, quiz results and settings
-- `PUT /api/progress/lessons/{lesson_id}`, `POST /api/progress/results` with `{ "quiz_id", "kind": "lesson" | "section", "score", "total" }`, `PATCH /api/progress/settings` with any of `{ "theme", "range", "learn_level", "market_source" }`, `POST /api/progress/import`, `DELETE /api/progress` (resets lessons and scores)
+- `PUT /api/progress/lessons/{lesson_id}`, `POST /api/progress/results` with `{ "quiz_id", "kind": "lesson" | "section", "score", "total" }`, `PATCH /api/progress/settings` with any of `{ "theme", "range", "learn_level", "market_source", "guide", "learn_path" }`, `POST /api/progress/import`, `DELETE /api/progress` (resets lessons and scores)
 - `GET /api/auth/activity`: your own recent sign-ins
 - `GET /api/watchlist`, `POST /api/watchlist` with `{ "symbol": "NVDA", "company_name": "NVIDIA Corporation" }`, `DELETE /api/watchlist/{symbol}`
 - `GET /api/market/series?symbols=AAPL,SPX&range=1D&provider=auto`: price history for up to 30 symbols. `range` is `1D`, `1W`, `1M`, `3M`, `1Y` or `5Y`; `provider` is `auto`, `yahoo`, `twelvedata` or `tiingo`. Returns `{ series: { SYMBOL: { source, proxy, name, prev_close, points: [[unix_seconds, price], …] } }, errors: { SYMBOL: message } }`.
@@ -93,7 +105,14 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `GET /api/coach`: post-mortems for every closed trade, the habits found across trades with their cost, recommended lessons and how often cool-down prompts were heeded
 - `POST /api/coach/check` with `{ "symbol", "side", "qty", "order_type", "limit_price", "stop_price" }`: cool-down prompts for an order before it's placed (`{ nudges: [{ code, title, message, cooldown, lesson }] }`)
 - `POST /api/coach/events` with `{ "codes", "symbol", "action": "proceeded" | "cancelled" }`: records what happened after a prompt
-- `POST /api/paper/reset` with `{ "starting_cash" }` (10000, 25000, 100000 or 1000000)
+- `POST /api/paper/reset` with `{ "starting_cash" }` (10000, 25000, 100000 or 1000000); a backup is saved first
+- `GET /api/paper/performance?benchmark=SPY`: daily account value since the last reset next to `SPY`, `QQQ`, `VTI` or `DIA` bought with the same cash, with returns, difference and maximum drawdown (price return only)
+- `POST /api/coach/corrections` with `{ "order_id", "code", "reason": "wrong-data" | "had-plan" | "intended" | "not-applicable" | "other", "note" }`: marks one observation on a trade as wrong; `DELETE /api/coach/corrections/{order_id}/{code}` undoes it
+- `GET /api/alerts`: your alerts, checked against current prices (each fires once), with unseen count; `POST /api/alerts` with `{ "symbol", "kind", "value" }` where `kind` is `price_above`, `price_below`, `move_up`, `move_down`, `rsi_above`, `rsi_below`, `above_sma50` or `below_sma50`; `DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/rearm`, `POST /api/alerts/seen`
+- `GET /api/challenges`: the practice challenges, the one in progress with its goals, and past attempts; `POST /api/challenges/start` with `{ "challenge_id" }` (backs up and resets the paper account), `POST /api/challenges/finish` (returns the review), `POST /api/challenges/abandon`, `GET /api/challenges/runs/{id}`
+- `GET /api/data/export`: everything stored for your account as a JSON download; `GET /api/data/trades.csv`: filled trades with journal entries
+- `GET /api/data/backups`, `POST /api/data/backups` with `{ "label" }`, `POST /api/data/backups/{id}/restore` (backs up the current state first), `DELETE /api/data/backups/{id}`
+- `POST /api/data/import` with a JSON export: replaces the paper account and journal, and adds the file's watchlist symbols and completed lessons
 
 Everything except health, register and login requires a signed-in session.
 

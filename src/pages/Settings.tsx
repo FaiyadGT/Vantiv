@@ -3,8 +3,9 @@ import { ExternalLink, LogOut, Monitor, Moon, RefreshCw, Sun } from 'lucide-reac
 import { initials, type Auth } from '../lib/auth'
 import { describeAgent, eventLabel, failureReason, fullTime, parseUtc, timeAgo, type LoginEvent } from '../lib/activity'
 import { navigate, type Health, type StorageMode, type ThemePref } from '../lib/hooks'
-import { useSourcePref, type SourcePref } from '../lib/marketData'
+import { ago, sourceName, storeSummary, useSourcePref, useStoreVersion, type Source, type SourcePref } from '../lib/marketData'
 import type { SyncStatus } from '../lib/progress'
+import { YourData } from '../components/YourData'
 
 type Props = {
   auth: Auth
@@ -78,6 +79,8 @@ export function Settings({ auth, notify, theme, onTheme, onSource, progressStatu
           : 'Saved in this browser. Sign in to keep it with your account.'}</p></div>
       </div>
     </section>
+
+    {signedIn && <YourData notify={notify} />}
 
     <section className="card settings-section">
       <div className="settings-row">
@@ -177,7 +180,7 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
     <RecentActivity userId={user.id} />
 
     <div className="settings-row">
-      <div><h2>Delete account</h2><p>Permanently removes your account with its watchlist, learning progress, quiz scores and preferences.</p></div>
+      <div><h2>Delete account</h2><p>Permanently removes your account with its watchlist, learning progress, quiz scores, preferences, paper trades, journal, alerts and backups. Download your data first if you want a copy.</p></div>
       {panel !== 'delete' && <button className="btn btn-danger-outline" onClick={() => { close(); setPanel('delete') }}>Delete account</button>}
     </div>
     {panel === 'delete' && <form className="settings-form" onSubmit={submitDelete}>
@@ -188,16 +191,18 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
   </section>
 }
 
-type ProviderInfo = { id: string; name: string; note: string; available: boolean }
+type ProviderStatus = { last_ok: number | null; last_error: number | null; error: string; ok_count: number; error_count: number }
+type ProviderInfo = { id: string; name: string; note: string; available: boolean; status?: ProviderStatus | null }
 
 function MarketSourceSection({ notify, onSource }: { notify: (message: string) => void; onSource: (source: SourcePref) => void }) {
   const [pref] = useSourcePref()
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null)
-  useEffect(() => {
-    let live = true
-    fetch('/api/market/providers').then((r) => (r.ok ? r.json() : null)).then((body) => { if (live && body) setProviders(body.providers) }).catch(() => undefined)
-    return () => { live = false }
-  }, [])
+  const [checking, setChecking] = useState(false)
+  const loadProviders = () => {
+    setChecking(true)
+    return fetch('/api/market/providers').then((r) => (r.ok ? r.json() : null)).then((body) => { if (body) setProviders(body.providers) }).catch(() => undefined).finally(() => setChecking(false))
+  }
+  useEffect(() => { void loadProviders() }, [])
   const options: { id: SourcePref; name: string; note: string; available: boolean }[] = [
     { id: 'auto', name: 'Automatic', note: 'Use the first provider that works, starting with Yahoo Finance. Recommended.', available: true },
     ...(providers ?? []).map((p) => ({ id: p.id as SourcePref, name: p.name, note: p.available ? p.note : `${p.note} Not set up on this server.`, available: p.available })),
@@ -214,5 +219,32 @@ function MarketSourceSection({ notify, onSource }: { notify: (message: string) =
         {!providers && <span className="muted small">Checking which providers are set up…</span>}
       </div>
     </div>
+    <DataStatus providers={providers} checking={checking} onRecheck={() => void loadProviders()} />
   </section>
+}
+
+function providerLine(p: ProviderInfo) {
+  if (!p.available) return { state: 'off', text: 'Not set up on this server' }
+  const s = p.status
+  if (!s || (!s.last_ok && !s.last_error)) return { state: 'idle', text: 'No requests yet on this server' }
+  if (s.last_error && (!s.last_ok || s.last_error > s.last_ok)) {
+    const limited = /rate limit|429/i.test(s.error)
+    return { state: limited ? 'limited' : 'failing', text: `${limited ? 'Rate-limited' : 'Failing'} · ${s.error} (${ago(s.last_error)})${s.last_ok ? ` · last worked ${ago(s.last_ok)}` : ''}` }
+  }
+  return { state: 'ok', text: `Working · last fetch ${ago(s.last_ok!)}${s.error_count ? ` · ${s.error_count} error${s.error_count === 1 ? '' : 's'} earlier` : ''}` }
+}
+
+/** Which providers are answering, and how current the prices on screen are. */
+function DataStatus({ providers, checking, onRecheck }: { providers: ProviderInfo[] | null; checking: boolean; onRecheck: () => void }) {
+  useStoreVersion()
+  const { counts, bySource } = storeSummary()
+  const loaded = counts.live + counts.delayed + counts.closed + counts.sample
+  const parts = [counts.live && `${counts.live} live`, counts.closed && `${counts.closed} at the last close`, counts.delayed && `${counts.delayed} delayed`, counts.sample && `${counts.sample} sample`, counts.error && `${counts.error} unavailable`].filter(Boolean)
+  return <div className="data-status">
+    <div className="card-head"><h3>Provider status</h3><button className="btn btn-sm" onClick={onRecheck} disabled={checking}><RefreshCw size={13} /> {checking ? 'Checking…' : 'Recheck'}</button></div>
+    <ul className="provider-status">
+      {(providers ?? []).map((p) => { const line = providerLine(p); return <li key={p.id}><span className={`status-dot ${line.state === 'ok' ? 'online' : line.state === 'idle' || line.state === 'off' ? 'idle' : line.state === 'limited' ? 'degraded' : 'offline'}`} aria-hidden="true" /><b>{p.name}</b><span className="muted">{line.text}</span></li> })}
+    </ul>
+    <p className="muted small">{loaded ? `Quotes loaded in this tab: ${parts.join(', ')}${Object.keys(bySource).length ? ` (${Object.entries(bySource).map(([s, n]) => `${sourceName[s as Source]} ${n}`).join(', ')})` : ''}.` : 'No quotes loaded in this tab yet.'} Status comes from the server that answered; on Vercel each server instance keeps its own record, so it resets from time to time.</p>
+  </div>
 }

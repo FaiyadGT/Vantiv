@@ -9,7 +9,8 @@ export const rangeLabel: Record<Range, string> = {
 }
 
 export type Instrument = { symbol: string; name: string; last: number; vol: number; drift: number; kind: 'index' | 'stock' }
-export type Point = { v: number; label: string; tick?: string }
+/** One price. `t` (unix seconds) is set for live data so trades can be placed on the chart. */
+export type Point = { v: number; label: string; tick?: string; t?: number }
 export type Series = { points: Point[]; first: number; last: number; change: number; pct: number; up: boolean }
 
 const stock = (symbol: string, name: string, last: number, vol: number, drift: number): Instrument => ({ symbol, name, last, vol, drift, kind: 'stock' })

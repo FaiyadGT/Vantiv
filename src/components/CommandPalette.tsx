@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFocusTrap } from '../lib/hooks'
 import { CornerDownLeft, Search } from 'lucide-react'
 
 export type Command = { id: string; label: string; group: string; hint?: string; keywords?: string; searchOnly?: boolean; run: () => void }
@@ -8,6 +9,7 @@ export function CommandPalette({ open, onClose, commands, extra }: { open: boole
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const trap = useFocusTrap<HTMLDivElement>(open)
 
   useEffect(() => {
     if (!open) return
@@ -46,7 +48,7 @@ export function CommandPalette({ open, onClose, commands, extra }: { open: boole
   }
 
   return <div className="overlay palette-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="palette" role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKeyDown}>
+    <div className="palette" ref={trap} role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKeyDown}>
       <div className="palette-input">
         <Search size={16} />
         <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages, lessons, symbols…" aria-label="Search" aria-controls="palette-results" aria-activedescendant={results[active] ? `cmd-${results[active].id}` : undefined} />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Hourglass } from 'lucide-react'
 import type { Nudge } from '../lib/coach'
 import { lessons } from '../content'
+import { useFocusTrap } from '../lib/hooks'
 
 /**
  * Shown before an order when the coach spots an emotional pattern. The user can always back out;
@@ -12,6 +13,7 @@ export function CoolDown({ nudges, cooldown, summary, onProceed, onCancel }: {
 }) {
   const [left, setLeft] = useState(cooldown)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const trap = useFocusTrap<HTMLDivElement>()
   useEffect(() => { cancelRef.current?.focus() }, [])
   useEffect(() => {
     if (left <= 0) return
@@ -28,7 +30,7 @@ export function CoolDown({ nudges, cooldown, summary, onProceed, onCancel }: {
   const serious = cooldown > 0
 
   return <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-    <div className="dialog cooldown" role="alertdialog" aria-modal="true" aria-labelledby="cooldown-title" aria-describedby="cooldown-body">
+    <div className="dialog cooldown" ref={trap} role="alertdialog" aria-modal="true" aria-labelledby="cooldown-title" aria-describedby="cooldown-body">
       <div className="dialog-head"><h2 id="cooldown-title"><Hourglass size={17} /> {serious ? 'Take a breath first' : 'Before you place this'}</h2></div>
       <p className="muted small">{summary}</p>
       <ul id="cooldown-body" className="nudge-list">
