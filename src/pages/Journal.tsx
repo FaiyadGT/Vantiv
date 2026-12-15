@@ -151,7 +151,7 @@ export function Journal({ notify, completed }: { notify: (message: string) => vo
               <span className="num">{t.realized_pnl !== null ? <span className={`delta ${t.realized_pnl > 0 ? 'up' : t.realized_pnl < 0 ? 'down' : ''}`}>{signedUsd(t.realized_pnl)}</span> : ''}</span>
               <span className="journal-state">{t.reviewed_at ? 'Reviewed' : t.thesis ? 'Planned' : <span className="muted">No notes</span>}<ChevronDown size={14} /></span>
             </button>
-            {open === t.id && coach && (() => { const pm = coach.trades.find((x) => x.order_id === t.id); return pm ? <div className="pm-wrap"><PostMortem trade={pm} aiAvailable={coach.ai_available} aiProvider={coach.ai_provider} /></div> : null })()}
+            {open === t.id && coach && (() => { const pm = coach.trades.find((x) => x.order_id === t.id); return pm ? <div className="pm-wrap"><PostMortem trade={pm} /></div> : null })()}
             {open === t.id && <JournalEditor trade={t} setups={setups} mistakes={mistakes} onSaved={(saved) => { setTrades((list) => list?.map((x) => (x.id === saved.id ? { ...saved, current_account: x.current_account } : x)) ?? list); notify('Journal entry saved.'); void refreshCoach() }} />}
           </li>)}</ul>}
       </section>

@@ -800,7 +800,5 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-s
 .pm-lessons { display: flex; gap: 8px; flex-wrap: wrap; }
 .pm-lessons a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--accent); }
 .pm-lessons a:hover { border-color: var(--accent); }
-.pm-ai { padding: 12px 14px; border-radius: 6px; background: var(--surface-2); font-size: 13.5px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
-.pm-ai-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .pm-wrap { padding: 4px 20px 12px; }
 .trade-review { border-left: 3px solid var(--accent); }

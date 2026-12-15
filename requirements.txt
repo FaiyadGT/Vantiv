@@ -6,4 +6,3 @@ redis==5.2.1
 pydantic-settings==2.7.0
 httpx==0.28.1
 tzdata==2025.2
-anthropic>=2.21,<3

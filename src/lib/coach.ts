@@ -7,13 +7,13 @@ export type TradeReview = {
   r_multiple: number | null; opened_at: string; closed_at: string; held_seconds: number | null; position_pct: number; equity: number
   plan: { setup: string; thesis: string; stop: number | null; target: number | null; confidence: number | null; exit_reason: string; exit_type: string }
   self_review: { review: string; mistakes: string[]; grade: number | null }
-  flags: Flag[]; positives: string[]; ai_review: { text: string; created_at: string } | null
+  flags: Flag[]; positives: string[]
 }
 export type Pattern = { code: string; label: string; count: number; cost: number; share: number }
 export type Recommendation = { lesson_id: string; reason: string; codes: string[]; priority: number }
 export type Coach = {
   trades: TradeReview[]; patterns: Pattern[]; recommendations: Recommendation[]
-  nudges: { shown: number; reconsidered: number }; ai_available: boolean; ai_provider?: string
+  nudges: { shown: number; reconsidered: number }
 }
 export type Nudge = { code: string; title: string; message: string; cooldown: number; lesson: string | null }
 export type CheckInput = { symbol: string; side: 'buy' | 'sell'; qty: number; order_type: 'market' | 'limit' | 'stop'; limit_price: number | null; stop_price: number | null }
@@ -24,7 +24,6 @@ export const loadCoach = () => coachApi<Coach>('')
 export const checkOrder = (input: CheckInput) => coachApi<{ nudges: Nudge[]; cooldown: number }>('/check', { method: 'POST', body: JSON.stringify(input) })
 export const recordNudge = (codes: string[], symbol: string, action: 'proceeded' | 'cancelled') =>
   coachApi<null>('/events', { method: 'POST', body: JSON.stringify({ codes, symbol, action }) }).catch(() => null)
-export const writeReview = (orderId: number) => coachApi<{ text: string; created_at: string }>(`/reviews/${orderId}`, { method: 'POST' })
 
 /** The coach's view of the account; `refresh` after trades or journal edits. */
 export function useCoach(enabled = true) {

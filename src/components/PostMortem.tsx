@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { BookOpen, CircleAlert, CircleCheck, Sparkles } from 'lucide-react'
-import { writeReview, type Recommendation, type TradeReview } from '../lib/coach'
+import type { Recommendation, TradeReview } from '../lib/coach'
 import { signedUsd } from '../lib/paper'
 import { lessons } from '../content'
 
@@ -10,17 +9,8 @@ const held = (seconds: number | null) => {
   return m < 60 ? `${m} min` : m < 60 * 48 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`
 }
 
-/** The coach's review of one closed trade: flagged habits, what went well, and an optional written review. */
-export function PostMortem({ trade, aiAvailable, aiProvider, onReviewed, compact = false }: {
-  trade: TradeReview; aiAvailable: boolean; aiProvider?: string; onReviewed?: (text: string) => void; compact?: boolean
-}) {
-  const [text, setText] = useState(trade.ai_review?.text ?? '')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function generate() {
-    setBusy(true); setError('')
-    try { const r = await writeReview(trade.order_id); setText(r.text); onReviewed?.(r.text) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
-  }
+/** The coach's review of one closed trade: flagged habits, what went well, and lessons that cover the mistakes. */
+export function PostMortem({ trade, compact = false }: { trade: TradeReview; compact?: boolean }) {
   const lessonIds = [...new Set(trade.flags.flatMap((f) => FLAG_LESSON[f.code] ?? []))].slice(0, 2)
 
   return <div className={`postmortem ${compact ? 'compact' : ''}`}>
@@ -32,10 +22,6 @@ export function PostMortem({ trade, aiAvailable, aiProvider, onReviewed, compact
     {trade.flags.length > 0 && <ul className="pm-list">{trade.flags.map((f) => <li key={f.code} className={`flag ${f.severity}`}><CircleAlert size={14} /><span><b>{f.label}.</b> {f.detail}</span></li>)}</ul>}
     {trade.positives.length > 0 && <ul className="pm-list">{trade.positives.map((p) => <li key={p} className="good"><CircleCheck size={14} /><span>{p}</span></li>)}</ul>}
     {lessonIds.length > 0 && <div className="pm-lessons">{lessonIds.map((id) => <a key={id} href={`#/learn/${id}`}><BookOpen size={13} /> {lessons.find((l) => l.id === id)?.title ?? id}</a>)}</div>}
-    {text ? <div className="pm-ai"><span className="pm-ai-label"><Sparkles size={13} /> Coach’s review</span>{text.split(/\n{2,}/).map((para) => <p key={para}>{para}</p>)}</div>
-      : aiAvailable && <div className="row-gap"><button type="button" className="btn btn-sm" onClick={() => void generate()} disabled={busy}><Sparkles size={13} /> {busy ? 'Writing review…' : 'Get a written review'}</button>
-        <span className="muted small">Sends this trade and your notes to {aiProvider || 'an AI service'} to write it.</span>
-        {error && <span className="form-error">{error}</span>}</div>}
   </div>
 }
 

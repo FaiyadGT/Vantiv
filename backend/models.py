@@ -129,16 +129,6 @@ class PaperOrder(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class CoachReview(Base):
-    """A written post-mortem of one closed paper trade, generated once and kept."""
-    __tablename__ = 'coach_reviews'
-    order_id: Mapped[int] = mapped_column(ForeignKey('paper_orders.id', ondelete='CASCADE'), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
-    text: Mapped[str] = mapped_column(String(4000))
-    model: Mapped[str] = mapped_column(String(60), default='')
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 class CoachEvent(Base):
     """A cool-down prompt shown before an order, and whether the user went ahead."""
     __tablename__ = 'coach_events'
