@@ -20,6 +20,12 @@ from backend.challenges import router as challenges_router
 from backend.events import router as events_router
 from backend.notes import lesson_router as lesson_notes_router, watch_router as watch_notes_router
 from backend.reports import router as reports_router
+from backend.replay import router as replay_router
+from backend.review import router as review_router
+from backend.research import router as research_router
+from backend.classes import router as classes_router
+from backend.push import router as push_router
+from backend.options import router as options_router
 from backend.config import DATABASE_MISSING, settings
 from backend.database import engine, ensure_schema, get_session
 from backend.models import User, WatchlistItem
@@ -64,6 +70,12 @@ app.include_router(events_router)
 app.include_router(watch_notes_router)
 app.include_router(lesson_notes_router)
 app.include_router(reports_router)
+app.include_router(replay_router)
+app.include_router(review_router)
+app.include_router(research_router)
+app.include_router(classes_router)
+app.include_router(push_router)
+app.include_router(options_router)
 
 @app.get('/api/health')
 async def health():

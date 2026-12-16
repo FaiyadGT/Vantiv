@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Route, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookA, Brain, Check, CircleCheck, Clock, ExternalLink, ListChecks, RotateCcw, Route, Search, X } from 'lucide-react'
 import { lessons, levels, quizBank, topics, type Lesson, type Level } from '../content'
 import type { QuizQuestion } from '../quizQuestions'
 import { navigate } from '../lib/hooks'
@@ -9,6 +9,9 @@ import { monthYear, reviewFor } from '../contentReview'
 import { pathLessons, pathPosition, paths } from '../paths'
 import { useCoach } from '../lib/coach'
 import { useLessonNotes } from '../lib/notes'
+import { linkTerms } from '../components/GlossaryText'
+import { recordMissed } from '../lib/review'
+import { ReviewCard, ReviewSession } from '../components/ReviewSession'
 import { BookmarkButton, PassageSaver, SavedNotes } from '../components/LessonNotes'
 import { sectionQuizId, type QuizKind, type QuizRecord } from '../lib/progress'
 
@@ -125,12 +128,16 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
       <div className="progress-summary"><span><b>{completed.length}</b> of {lessons.length} complete</span><div className="progress"><i style={{ width: `${(completed.length / lessons.length) * 100}%` }} /></div></div>
     </header>
 
-    <div className={`learn-layout ${lesson || testTopic ? 'reading' : ''}`}>
+    <div className={`learn-layout ${lesson || testTopic || lessonId === 'review' ? 'reading' : ''}`}>
       <aside className="card lesson-nav">
         <label className="input-icon"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search lessons" aria-label="Search lessons" />
           {query && <button className="input-clear" aria-label="Clear search" onClick={() => setQuery('')}><X size={14} /></button>}</label>
         <div className="level-filter" role="group" aria-label="Filter by level">
           {(['All', ...levels] as const).map((l) => <button key={l} aria-pressed={level === l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l === 'Intermediate' ? 'Intermed.' : l}</button>)}
+        </div>
+        <div className="learn-tools">
+          <a href="#/learn/review" className={`lesson-link ${lessonId === 'review' ? 'current' : ''}`} aria-current={lessonId === 'review' ? 'page' : undefined}><Brain size={14} /> Review mistakes</a>
+          <a href="#/glossary" className="lesson-link"><BookA size={14} /> Glossary</a>
         </div>
         {groups.length === 0 && <p className="muted small pad">No {level === 'All' ? '' : level.toLowerCase() + ' '}lessons{query ? ` match “${query}”` : ''}.</p>}
         {groups.map(({ topic, items, doneCount, total }) => <div key={topic.id} className="lesson-group">
@@ -151,9 +158,11 @@ export function Learn({ lessonId, completed, onComplete, results, onResult, leve
         </div>)}
       </aside>
 
-      {lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} path={path} notes={notes} notify={notify} />
+      {lessonId === 'review' ? <ReviewSession />
+        : lesson ? <LessonView key={lesson.id} lesson={lesson} isDone={done.has(lesson.id)} completedIds={completed} onComplete={() => onComplete(lesson.id)} record={results[lesson.id]} onScore={(score, total) => onResult(lesson.id, 'lesson', score, total)} watched={watched} onWatch={onWatch} path={path} notes={notes} notify={notify} />
         : testTopic ? <SectionTest key={testTopic.id} topicId={testTopic.id} best={bestScores[testTopic.id]} completedIds={completed} onFinish={(score) => recordScore(testTopic.id, score)} />
         : <div className="learn-home">{coach && <Recommended items={coach.recommendations} completed={completed} title="Lessons picked from your trading" limit={4} />}
+          <ReviewCard />
           <PathPicker chosen={path} done={done} onPath={onPath} />
           <SavedNotes notes={notes} />
           <section className="card lesson-intro">
@@ -191,6 +200,8 @@ function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore,
   const prev = lessons[index - 1], next = lessons[index + 1]
   const topic = topics.find((t) => t.id === lesson.path)?.name
   const body = useRef<HTMLDivElement>(null)
+  // Glossary terms are underlined the first time they appear in the lesson.
+  const linked = useMemo(() => { const used = new Set<string>(); return lesson.sections.map((s) => linkTerms(s.body, used)) }, [lesson])
 
   return <article className="card lesson">
     <div className="lesson-top"><button className="back-link" onClick={() => navigate('learn')}><ArrowLeft size={14} /> All lessons</button><BookmarkButton lessonId={lesson.id} notes={notes} /></div>
@@ -205,7 +216,7 @@ function LessonView({ lesson, isDone, completedIds, onComplete, record, onScore,
     {prereqs.length > 0 && <div className="prereqs"><span>Builds on</span>{prereqs.map((p) => <a key={p.id} href={`#/learn/${p.id}`} className={completedIds.includes(p.id) ? 'done' : ''}>{completedIds.includes(p.id) && <Check size={12} strokeWidth={3} />}{p.title}</a>)}</div>}
 
     <p className="muted small passage-hint">Tip: select any sentence below to save it to your notes. Saved passages also appear beside the order ticket.</p>
-    <div ref={body}>{lesson.sections.map((section) => <section key={section.heading} className="lesson-section"><h3>{section.heading}</h3><p>{section.body}</p>
+    <div ref={body}>{lesson.sections.map((section, si) => <section key={section.heading} className="lesson-section"><h3>{section.heading}</h3><p>{linked[si]}</p>
       {section.example && <div className="worked-example"><span>Worked example</span><ul>{section.example.map((line) => <li key={line}>{line}</li>)}</ul></div>}
     </section>)}
     <LessonChart lessonId={lesson.id} watched={watched} onWatch={onWatch} />
@@ -258,6 +269,7 @@ type QuizProps = { draw: () => QuizQuestion[]; passMark: number; title: string; 
 
 function Quiz({ draw, passMark, title, intro, passNote, onFinish }: QuizProps) {
   const [questions, setQuestions] = useState(draw)
+  const [queued, setQueued] = useState<number | null>(null)
   const [answers, setAnswers] = useState<number[]>([])
   const [current, setCurrent] = useState(0)
   const [started, setStarted] = useState(false)
@@ -276,9 +288,12 @@ function Quiz({ draw, passMark, title, intro, passNote, onFinish }: QuizProps) {
     setCurrent(nextIndex)
     if (nextIndex >= questions.length) {
       onFinish(answers.filter((a, i) => a === questions[i].answer).length)
+      // Wrong answers come back later in spaced review.
+      const missed = questions.filter((q, i) => answers[i] !== q.answer)
+      if (missed.length) void recordMissed(missed).then(setQueued)
     }
   }
-  function restart() { setQuestions(draw()); setAnswers([]); setCurrent(0); setStarted(true) }
+  function restart() { setQuestions(draw()); setAnswers([]); setCurrent(0); setStarted(true); setQueued(null) }
 
   if (!questions.length) return null
 
@@ -301,6 +316,7 @@ function Quiz({ draw, passMark, title, intro, passNote, onFinish }: QuizProps) {
           <div><p>{q.prompt}</p>{!right && <p className="muted small">Answer: {q.options[q.answer]}</p>}</div>
         </li>
       })}</ol>
+      {score < questions.length && <p className="muted small review-queued">{queued ? `${queued} ${queued === 1 ? 'question you missed was' : 'questions you missed were'} added to your review list. They’ll come back tomorrow, then at longer gaps until they stick.` : 'Questions you miss come back later in your review list.'} <a href="#/learn/review">Open review</a></p>}
       <button className="btn" onClick={restart}><RotateCcw size={14} /> Try a new set</button>
     </div>
     : <div className="quiz-body">

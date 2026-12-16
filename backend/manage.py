@@ -55,6 +55,19 @@ async def list_admins() -> None:
         admins = list(await db.scalars(select(User).where(User.is_admin).order_by(User.email)))
     print('\n'.join(f"{u.email}{'  (disabled)' if u.disabled else ''}" for u in admins) or 'No admins yet.')
 
+def print_vapid_keys() -> None:
+    """Prints a new VAPID key pair. Put both in the server's environment; keep the private key secret."""
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=').decode()  # noqa: E731
+    private = key.private_numbers().private_value.to_bytes(32, 'big')
+    public = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    print(f'VAPID_PUBLIC_KEY={b64(public)}')
+    print(f'VAPID_PRIVATE_KEY={b64(private)}')
+    print('Set both (and VAPID_SUBJECT=mailto:you@example.com) in the server environment. Keep the private key secret.')
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog='python -m backend.manage')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -62,7 +75,11 @@ def main() -> None:
     create.add_argument('email')
     create.add_argument('--name', default='')
     commands.add_parser('list-admins', help='list admin accounts')
+    commands.add_parser('vapid-keys', help='generate a key pair for alert notifications (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY)')
     args = parser.parse_args()
+    if args.command == 'vapid-keys':
+        print_vapid_keys()
+        return
 
     async def run() -> None:
         try:

@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     yahoo_enabled: bool = True
     twelve_data_api_key: str = ""
     tiingo_api_key: str = ""
+    # Alert notifications while the app is closed (Web Push). Generate keys with `python -m backend.manage vapid-keys`.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    # Contact for push services, e.g. "mailto:you@example.com".
+    vapid_subject: str = ""
+    # Shared secret for the scheduled alert check (GET /api/cron/alerts with "Authorization: Bearer <secret>").
+    cron_secret: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
 def _database_from_env() -> str | None:

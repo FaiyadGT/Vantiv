@@ -18,7 +18,7 @@ type Step = {
 const steps: Step[] = [
   { id: 'welcome', title: 'Welcome to VANTIV', body: 'Learn how investing works, then practise with virtual money at real market prices. This tour shows you where everything is. It takes about a minute.' },
   { id: 'nav', title: 'Everything starts from the menu', target: '.sidebar .nav[aria-label="Main"]', drawer: true, page: 'overview',
-    body: 'These five pages are the whole app. The next few steps open each one so you can see what it’s for.' },
+    body: 'These five pages are the heart of the app. The next few steps open each one so you can see what it’s for.' },
   { id: 'overview', title: 'Overview', target: '.sidebar a[href="#/overview"]', drawer: true, page: 'overview',
     body: 'Your home page: the major indexes, a chart for any ticker, your watchlist and the day’s biggest movers.' },
   { id: 'watchlist', title: 'Watchlist', target: '.sidebar a[href="#/watchlist"]', drawer: true, page: 'watchlist',
@@ -29,6 +29,8 @@ const steps: Step[] = [
     body: 'Every paper trade lands here. Write down why you traded and how it went, and the coach points out habits worth fixing.' },
   { id: 'learn', title: 'Learn', target: '.sidebar a[href="#/learn"]', drawer: true, page: 'learn',
     body: 'Short lessons with quizzes, from the basics to options and valuation. Pick a learning path for a goal, or browse by topic.' },
+  { id: 'tools', title: 'More ways to practise', target: '.sidebar .nav-tools', drawer: true, page: 'learn',
+    body: 'Research a company, replay past markets day by day, try options, plan a long-term goal, or join a class with a code from your teacher.' },
   { id: 'search', title: 'Search anything', target: '.search-trigger', page: 'overview',
     body: 'Find a lesson, jump to a page or look up a ticker. Press Ctrl K (⌘ K on a Mac) from anywhere to open it.' },
   { id: 'bell', title: 'Price alerts', target: '.topbar .bell', page: 'overview',

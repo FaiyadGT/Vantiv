@@ -91,6 +91,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
               ? <span className="chip"><Check size={13} /> On watchlist</span>
               : <button className="btn btn-sm" onClick={() => onAdd(instrument.symbol)}><Plus size={14} /> Watch</button>)}
             {instrument.kind === 'stock' && <a className="btn btn-sm" href={`#/trade/${instrument.symbol}`} title={`Paper trade ${instrument.symbol}`}><CandlestickChart size={14} /> Trade</a>}
+            {instrument.kind === 'stock' && <a className="btn btn-sm" href={`#/research/${instrument.symbol}`} title={`Fundamentals and research checklist for ${instrument.symbol}`}>Research</a>}
             <div className="segmented" role="group" aria-label="Time range">
               {ranges.map((r) => <button key={r} aria-pressed={r === range} className={r === range ? 'on' : ''} onClick={() => setRange(r)}>{r}</button>)}
             </div>

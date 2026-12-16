@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Tour } from './components/Tour'
 import { parseUtc } from './lib/activity'
 import { Logo } from './components/Logo'
-import { Bell, BookOpen, CandlestickChart, CircleHelp, LayoutGrid, List, NotebookPen, Menu, Moon, Search, Settings as SettingsIcon, ShieldCheck, Sun, X } from 'lucide-react'
+import { Bell, BookOpen, CandlestickChart, CircleHelp, FileSearch, History, LayoutGrid, List, NotebookPen, Menu, Moon, School, Search, Settings as SettingsIcon, ShieldCheck, Sigma, Sun, Target, X } from 'lucide-react'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { Overview } from './pages/Overview'
 import { Watchlist } from './pages/Watchlist'
@@ -14,6 +14,12 @@ import { Login, Splash } from './pages/Login'
 import { Admin } from './pages/Admin'
 import { Trade } from './pages/Trade'
 import { Journal } from './pages/Journal'
+import { Replay } from './pages/Replay'
+import { Research } from './pages/Research'
+import { Options } from './pages/Options'
+import { Planner } from './pages/Planner'
+import { Classes } from './pages/Classes'
+import { Glossary } from './pages/Glossary'
 import { lessons, topics } from './content'
 import { defaultWatchlist, findInstrument, marketStatus, stocks } from './lib/market'
 import { initials, useAuth } from './lib/auth'
@@ -34,7 +40,15 @@ const nav: { page: Page; label: string; icon: typeof LayoutGrid }[] = [
   { page: 'journal', label: 'Journal', icon: NotebookPen },
   { page: 'learn', label: 'Learn', icon: BookOpen },
 ]
-const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', trade: 'Paper trading', journal: 'Trade journal', learn: 'Learn', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password', report: 'Practice report' }
+// Practice and planning tools, listed under their own heading in the sidebar.
+const tools: { page: Page; label: string; icon: typeof LayoutGrid; keywords: string }[] = [
+  { page: 'research', label: 'Research', icon: FileSearch, keywords: 'fundamentals company checklist valuation pe' },
+  { page: 'replay', label: 'Market replay', icon: History, keywords: 'history practice past prices blind bar by bar' },
+  { page: 'options', label: 'Options practice', icon: Sigma, keywords: 'calls puts greeks payoff black-scholes' },
+  { page: 'planner', label: 'Goal planner', icon: Target, keywords: 'retirement monte carlo compound inflation fees long term' },
+  { page: 'classes', label: 'Classes', icon: School, keywords: 'teacher student classroom join code assignments' },
+]
+const titles: Record<Page, string> = { overview: 'Overview', watchlist: 'Watchlist', trade: 'Paper trading', journal: 'Trade journal', learn: 'Learn', replay: 'Market replay', research: 'Research', options: 'Options practice', planner: 'Goal planner', classes: 'Classes', glossary: 'Glossary', settings: 'Settings', help: 'Help', signin: 'Sign in', signup: 'Create account', admin: 'Admin', reset: 'Reset password', report: 'Practice report' }
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Toast = { id: number; message: string; action?: { label: string; run: () => void } }
@@ -147,6 +161,9 @@ export default function App() {
     const watched = new Set(watch.items.map((i) => i.symbol))
     return [
       ...nav.map(({ page, label }) => ({ id: `go-${page}`, group: 'Pages', label, run: () => navigate(page) })),
+      ...tools.map(({ page, label, keywords }) => ({ id: `go-${page}`, group: 'Pages', label, keywords, run: () => navigate(page) })),
+      { id: 'go-glossary', group: 'Pages', label: 'Glossary', keywords: 'terms definitions dictionary words', run: () => navigate('glossary') },
+      { id: 'go-review', group: 'Pages', label: 'Review missed questions', keywords: 'spaced repetition quiz mistakes flashcards', run: () => navigate('learn', 'review') },
       { id: 'go-settings', group: 'Pages', label: 'Settings', run: () => navigate('settings') },
       { id: 'go-help', group: 'Pages', label: 'Help', run: () => navigate('help') },
       ...(auth.user?.is_admin ? [{ id: 'go-admin', group: 'Pages', label: 'Admin', keywords: 'users sign-ins activity', run: () => navigate('admin') }] : []),
@@ -161,6 +178,7 @@ export default function App() {
       ...lessons.map((l) => ({ id: `lesson-${l.id}`, group: 'Lessons', label: l.title, hint: topics.find((t) => t.id === l.path)?.name, keywords: l.description, searchOnly: true, run: () => navigate('learn', l.id) })),
       ...topics.map((t) => ({ id: `test-${t.id}`, group: 'Lessons', label: `${t.name}: section test`, hint: '30 questions', keywords: 'quiz exam test', searchOnly: true, run: () => navigate('learn', `test-${t.id}`) })),
       ...stocks.map((s) => ({ id: `sym-${s.symbol}`, group: 'Symbols', label: `${s.symbol}  ${s.name}`, hint: watched.has(s.symbol) ? 'On watchlist' : 'View chart', searchOnly: true, run: () => navigate('overview', s.symbol) })),
+      ...stocks.map((s) => ({ id: `research-${s.symbol}`, group: 'Symbols', label: `Research ${s.symbol}`, hint: 'Fundamentals and checklist', keywords: s.name, searchOnly: true, run: () => navigate('research', s.symbol) })),
       ...stocks.map((s) => ({ id: `trade-${s.symbol}`, group: 'Symbols', label: `Trade ${s.symbol}`, hint: 'Paper trading', keywords: `buy sell ${s.name}`, searchOnly: true, run: () => navigate('trade', s.symbol) })),
     ]
   }, [watch.items, theme, toggleTheme, auth.status, signOut])
@@ -201,6 +219,12 @@ export default function App() {
           <Icon size={17} /> {label}{page === 'watchlist' && watch.items.length > 0 && <span className="count">{watch.items.length}</span>}
         </a>)}
       </nav>
+      <nav className="nav nav-tools" aria-labelledby="nav-tools-title">
+        <h2 className="nav-heading" id="nav-tools-title">Tools</h2>
+        {tools.map(({ page, label, icon: Icon }) => <a key={page} href={`#/${page}`} className={route.page === page ? 'active' : ''} aria-current={route.page === page ? 'page' : undefined}>
+          <Icon size={17} /> {label}
+        </a>)}
+      </nav>
       <nav className="nav nav-bottom" aria-label="Secondary">
         {auth.user?.is_admin && <a href="#/admin" className={route.page === 'admin' ? 'active' : ''}><ShieldCheck size={17} /> Admin</a>}
         <a href="#/settings" className={route.page === 'settings' ? 'active' : ''}><SettingsIcon size={17} /> Settings</a>
@@ -235,6 +259,12 @@ export default function App() {
           level={learnLevel} onLevel={(l) => saveSetting('learn_level', l)} path={progress.settings.learn_path} onPath={(p) => saveSetting('learn_path', p)} watched={watch.items.map((i) => i.symbol)} onWatch={quickAdd} notify={notify} />}
         {route.page === 'trade' && <Trade symbol={route.param} watchlist={watch.items} onWatch={quickAdd} notify={notify} guide={guide} layouts={progress.chartLayouts} onSaveLayouts={progress.saveChartLayouts} />}
         {route.page === 'journal' && <Journal notify={notify} completed={completed} guide={guide} watched={watch.items.map((i) => i.symbol)} />}
+        {route.page === 'replay' && <Replay notify={notify} />}
+        {route.page === 'research' && <Research symbol={route.param} watchlist={watch.items} onWatch={quickAdd} />}
+        {route.page === 'options' && <Options symbol={route.param} watchlist={watch.items} notify={notify} />}
+        {route.page === 'planner' && <Planner />}
+        {route.page === 'classes' && <Classes classId={route.param} notify={notify} />}
+        {route.page === 'glossary' && <Glossary focus={route.param} />}
         {route.page === 'admin' && <Admin auth={auth} notify={notify} />}
         {route.page === 'settings' && <Settings auth={auth} notify={notify} theme={theme.pref} onTheme={setTheme} onSource={setSource} progressStatus={progress.status} displayName={displayName} onDisplayName={saveDisplayName}
           health={health} onRecheck={() => void check()} storage={watch.mode} completedCount={completed.length} onResetProgress={() => { progress.reset(); notify('Learning progress reset.') }} />}

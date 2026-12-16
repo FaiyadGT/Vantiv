@@ -114,6 +114,8 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide, 
           </div>
           <div className="chart-actions">
             {!watched && SYMBOL_PATTERN.test(symbol) && <button className="btn btn-sm" onClick={() => onWatch(symbol)}><Plus size={14} /> Watch</button>}
+            {SYMBOL_PATTERN.test(symbol) && <a className="btn btn-sm" href={`#/research/${symbol}`} title={`Fundamentals and research checklist for ${symbol}`}>Research</a>}
+            {SYMBOL_PATTERN.test(symbol) && <a className="btn btn-sm" href={`#/options/${symbol}`} title={`Practice options on ${symbol}`}>Options</a>}
             <div className="segmented" role="group" aria-label="Time range">
               {ranges.map((r) => <button key={r} aria-pressed={r === range} className={r === range ? 'on' : ''} onClick={() => setRange(r)}>{r}</button>)}
             </div>

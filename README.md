@@ -54,6 +54,14 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Practice reports:** create a private, read-only link to a journal period or a finished challenge to review with a teacher or mentor. You choose whether to include your written notes and name, and how long the link works (1 to 90 days). The email address is never shown, and reports can be deleted at any time.
 - **What-if simulator:** see how a hypothetical buy would have done on past prices, with an optional stop and target. It's clearly labelled as a simulation, checks closes only and doesn't touch the paper account.
 - **Milestones:** awarded for lessons, section tests, learning paths, journaling and habits such as always setting a stop. None are for trade count or profit.
+- **Market replay:** trade a real stock's past prices one day at a time without knowing what comes next. Blind mode hides the ticker and dates until the end; future prices stay on the server. The result compares you with buying and holding, and shows the 20 days after you finished.
+- **Review missed questions:** quiz questions you get wrong come back on a spaced-repetition schedule (1, 3, 7, 16 and 35 days) until they stick.
+- **Glossary:** about 80 terms in plain language. Underlined terms in lessons, the Journal, Research and Options show the definition on hover, focus or tap, with links to the lesson and the full glossary.
+- **Research:** key numbers for any stock or ETF (valuation, growth, margins, debt, cash flow, dividends; expense ratio for funds), each with a one-line explanation, plus an eight-question research checklist and a verdict saved per ticker.
+- **Classes:** teachers create a class and share a join code, set lessons, section tests and challenges with due dates, and see a roster of each student's progress. Students' email, trades, notes and balances are never shown.
+- **Options practice:** buy calls and puts with a separate practice balance. Prices are Black-Scholes estimates from past-year volatility, clearly labelled. Each contract shows a payoff diagram (at expiry and before), breakeven, maximum loss and the Greeks in plain words. Writing options isn't offered, and expired contracts settle automatically.
+- **Goal planner:** a 1,000-run Monte Carlo of long-term investing with your starting amount, monthly contribution, stock/bond mix, fees, inflation and dividend reinvestment. It shows the range of outcomes, the chance of reaching a goal and what fees cost.
+- **Installable app and alert notifications:** VANTIV can be installed from the browser (it's a PWA) and can send a notification when a price alert is triggered while the app is closed (see [Notifications](#notifications)).
 - **Accessibility:** keyboard navigation with a skip link and focus management, labelled controls, charts with a text summary, arrow-key reading and a data table, and colour contrast checked in both themes.
 - **Learn:** 29 lessons in 11 topics: investing basics; ETFs; taxes and costs (commissions, spreads, slippage, capital gains, losses and the wash-sale rule); market mechanics and orders (exchanges, indices, intraday/swing/long-term styles, market, limit, stop-loss, stop-limit and trailing stops); risk and psychology (position sizing, risk-to-reward, margin traps, writing and following a plan); fundamental analysis; technical analysis (candlesticks, trends, support and resistance, moving averages, RSI and MACD); valuation; portfolio risk; bonds; options. Each lesson has a 30-question bank; quizzes draw 5 questions (pass with 4). Each topic also has a 30-question section test (pass with 24).
 - **Everything is saved to your account**, so it follows you to any device: watchlist, display name, completed lessons, every lesson quiz and section test score (best, latest and number of attempts), and preferences (theme, chart range, Learn level filter, market data source). Changes made while the server can't be reached are kept in the browser and sent when it's back. Progress from before accounts stored it is merged in on first sign-in.
@@ -128,7 +136,16 @@ Interactive docs: <https://vantiv.vercel.app/api/docs> (or `/api/docs` on a loca
 - `GET /api/reports`, `POST /api/reports` with `{ "kind": "journal" | "challenge", "start", "end", "run_id", "title", "include_notes", "include_name", "days_valid" }` (returns the link token once; only its hash is stored), `DELETE /api/reports/{id}`; `GET /api/reports/shared/{token}`: the report, no sign-in needed (404 once expired or deleted)
 - `POST /api/data/import` with a JSON export: replaces the paper account and journal, and adds the file's watchlist symbols and completed lessons
 
-Everything except health, register and login requires a signed-in session.
+- `GET /api/replay`: the active replay, past results and choices; `POST /api/replay` with `{ "symbol" (optional), "blind", "cash" }` starts one; `GET /api/replay/{id}`; `POST /api/replay/{id}/step` with `{ "count" }` (1–20); `POST /api/replay/{id}/trade` with `{ "side", "qty", "note" }`; `POST /api/replay/{id}/finish`
+- `GET /api/review`: due and upcoming quiz review items with counts; `POST /api/review/missed` with `{ "items": [{ "question_id" }] }`; `POST /api/review/{question_id}` with `{ "correct" }`; `DELETE /api/review/{question_id}`
+- `GET /api/market/fundamentals?symbol=AAPL`: valuation, growth, margins, balance sheet, dividend and fund figures from Yahoo Finance (cached 6 hours)
+- `GET /api/research`, `GET /api/research/{symbol}`, `PUT /api/research/{symbol}` with `{ "answers": { "business": "…" }, "verdict": "" | "research" | "watch" | "own" | "pass" }` (an empty note is deleted)
+- `GET /api/classes`: classes you teach and have joined; `POST /api/classes` with `{ "name" }`; `POST /api/classes/join` with `{ "code" }`; `GET /api/classes/{id}` (roster for the teacher, your assignments for a student); `PATCH /api/classes/{id}`, `DELETE /api/classes/{id}`, `POST /api/classes/{id}/code` (new code), `POST /api/classes/{id}/leave`, `DELETE /api/classes/{id}/members/{user_id}`, `POST /api/classes/{id}/assignments` with `{ "kind": "lesson" | "test" | "challenge", "ref", "note", "due" }`, `DELETE /api/classes/{id}/assignments/{assignment_id}`
+- `GET /api/options`: the options practice account, positions with estimated quotes, history and anything settled at expiry; `GET /api/options/chain?symbol=SPY&expiry=2027-01-15`; `POST /api/options/orders` with `{ "symbol", "kind": "call" | "put", "strike", "expiry", "side": "buy" | "sell", "qty", "thesis" }`; `POST /api/options/reset` with `{ "starting_cash" }` (10000 or 25000)
+- `GET /api/push/config`; `POST /api/push/subscribe` with a browser `PushSubscription` (`{ "endpoint", "keys": { "p256dh", "auth" } }`); `POST /api/push/unsubscribe` with `{ "endpoint" }`; `POST /api/push/test`
+- `GET /api/cron/alerts` with `Authorization: Bearer $CRON_SECRET`: checks active alerts for everyone with notifications on and sends them (for the scheduler, not browsers)
+
+Everything except health, register, login and the cron endpoint requires a signed-in session.
 
 Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/users?q=`, `GET /api/admin/events?user_id=&failed=true&limit=`, `PATCH /api/admin/users/{id}` with `{ "is_admin", "disabled" }`, `POST /api/admin/users/{id}/sign-out`, `POST /api/admin/users/{id}/reset-link` (a one-time password reset link, valid 24 hours).
 
@@ -174,7 +191,20 @@ Admin API (admin session required): `GET /api/admin/stats`, `GET /api/admin/user
 | `COOKIE_SECURE` | `false` (`true` on Vercel) | Only send the session cookie over HTTPS. |
 | `TRUST_PROXY_HEADERS` | `false` (`true` on Vercel) | Use `X-Real-IP` for rate limiting. |
 | `REDIS_URL` | empty | Optional; only the health check uses it. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | empty | Turn on alert notifications. Generate a pair with `python -m backend.manage vapid-keys`. |
+| `VAPID_SUBJECT` | `mailto:admin@example.com` | Contact address sent to push services, e.g. `mailto:you@example.com`. |
+| `CRON_SECRET` | empty | Protects `/api/cron/alerts`. Any long random string; Vercel Cron sends it automatically. |
 | `CORS_ORIGINS` | `http://localhost:5173` | Only needed if the frontend is served from a different origin than the API. |
+
+## Notifications
+
+Price alerts always show in the app. To also send them as notifications while VANTIV is closed:
+
+1. Generate keys on your own machine: `python -m backend.manage vapid-keys`. It prints `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+2. In Vercel → Settings → Environment Variables, add those two, `VAPID_SUBJECT` (`mailto:` and your email) and `CRON_SECRET` (a long random string, e.g. from `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Redeploy.
+3. Users turn notifications on in Settings → Alert notifications. On iPhone and iPad, the app has to be added to the Home Screen first.
+
+Alerts are checked by a scheduled call to `/api/cron/alerts`. `vercel.json` runs it once each weekday after the close, which is all Vercel's free plan allows. For checks every 15 minutes during market hours, turn on the GitHub Actions workflow in `.github/workflows/alerts-cron.yml`: add `CRON_SECRET` as a repository secret and a repository variable `ALERTS_CRON` set to `on` (and `APP_URL` if the site isn't at vantiv.vercel.app). Keep the keys and secret out of the repository.
 
 ## Deploy to Vercel
 

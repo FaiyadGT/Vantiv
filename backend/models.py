@@ -235,3 +235,124 @@ class PracticeReport(Base):
     views: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReplaySession(Base):
+    """A market replay: past daily prices revealed one bar at a time, traded with practice cash. Future bars stay on the server."""
+    __tablename__ = 'replay_sessions'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    blind: Mapped[bool] = mapped_column(Boolean, default=False)  # hide the ticker and dates, and rescale prices, until the end
+    bars: Mapped[list] = mapped_column(JSON)  # [[unix_seconds, close], ...]: history before the start, then the bars to trade through
+    start: Mapped[int] = mapped_column(Integer)  # index of the first bar to trade on
+    cursor: Mapped[int] = mapped_column(Integer)  # index of the latest bar shown
+    cash: Mapped[float] = mapped_column(Float)
+    starting_cash: Mapped[float] = mapped_column(Float)
+    qty: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)  # total cost basis of the shares held
+    trades: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(10), default='active')  # active | finished
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReviewItem(Base):
+    """A quiz question the user got wrong, scheduled to come back at growing intervals until it's answered right enough times."""
+    __tablename__ = 'review_items'
+    __table_args__ = (UniqueConstraint('user_id', 'question_id', name='uq_review_item'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    question_id: Mapped[str] = mapped_column(String(80))  # lesson id and a hash of the question text
+    lesson_id: Mapped[str] = mapped_column(String(64))
+    box: Mapped[int] = mapped_column(Integer, default=0)  # 0 = just missed; each right answer moves it up a box
+    misses: Mapped[int] = mapped_column(Integer, default=1)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    mastered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ResearchNote(Base):
+    """The user's answers to the research checklist for one company, and where they landed."""
+    __tablename__ = 'research_notes'
+    __table_args__ = (UniqueConstraint('user_id', 'symbol', name='uq_research_note'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    verdict: Mapped[str] = mapped_column(String(12), default='')  # '' | watch | research | pass | own
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Classroom(Base):
+    """A class a teacher runs. Students join with its code."""
+    __tablename__ = 'classrooms'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    code: Mapped[str] = mapped_column(String(12), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClassMember(Base):
+    __tablename__ = 'class_members'
+    __table_args__ = (UniqueConstraint('class_id', 'user_id', name='uq_class_member'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey('classrooms.id', ondelete='CASCADE'), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Assignment(Base):
+    """Something a teacher asked the class to do: a lesson, a section test or a practice challenge."""
+    __tablename__ = 'assignments'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey('classrooms.id', ondelete='CASCADE'), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # lesson | test | challenge
+    ref: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(String(300), default='')
+    due: Mapped[str | None] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PushSubscription(Base):
+    """A browser that asked for alert notifications while VANTIV is closed."""
+    __tablename__ = 'push_subscriptions'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OptionsAccount(Base):
+    """A separate practice account for options, so option experiments don't change the stock paper account."""
+    __tablename__ = 'options_accounts'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    cash: Mapped[float] = mapped_column(Float)
+    starting_cash: Mapped[float] = mapped_column(Float)
+    resets: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OptionOrder(Base):
+    """A filled option trade: buying to open, selling to close, or settlement at expiry. Prices are per share (×100 per contract)."""
+    __tablename__ = 'option_orders'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    epoch: Mapped[int] = mapped_column(Integer, default=0)
+    symbol: Mapped[str] = mapped_column(String(12))
+    kind: Mapped[str] = mapped_column(String(4))  # call | put
+    strike: Mapped[float] = mapped_column(Float)
+    expiry: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
+    side: Mapped[str] = mapped_column(String(6))  # buy | sell | expire
+    qty: Mapped[int] = mapped_column(Integer)  # contracts
+    price: Mapped[float] = mapped_column(Float)  # premium per share
+    underlying: Mapped[float] = mapped_column(Float)
+    iv: Mapped[float] = mapped_column(Float)
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    thesis: Mapped[str] = mapped_column(String(1000), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

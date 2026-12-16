@@ -1,0 +1,31 @@
+# Checks price alerts and sends push notifications every 15 minutes while the US market is open.
+# Vercel's free plan only runs its own cron once a day, so this fills the gap.
+#
+# Off by default. To turn it on, in the GitHub repository settings:
+#   1. Secrets and variables → Actions → Secrets: add CRON_SECRET (the same value as in Vercel).
+#   2. Secrets and variables → Actions → Variables: add ALERTS_CRON = on
+#   3. Optional: add APP_URL if the app isn't at https://vantiv.vercel.app
+name: Alert notifications
+
+on:
+  schedule:
+    - cron: '*/15 13-21 * * 1-5'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: vars.ALERTS_CRON == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check alerts
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://vantiv.vercel.app' }}
+        run: |
+          status=$(curl -sS -o response.json -w '%{http_code}' --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/alerts")
+          cat response.json; echo
+          test "$status" = 200

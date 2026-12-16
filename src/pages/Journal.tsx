@@ -4,6 +4,7 @@ import { ChevronDown, Lightbulb, NotebookPen, RefreshCw } from 'lucide-react'
 import { PriceChart } from '../components/Chart'
 import { PostMortem, Recommended } from '../components/PostMortem'
 import { TradeReplay } from '../components/TradeReplay'
+import { Term } from '../components/Term'
 import { TradeCalendar } from '../components/TradeCalendar'
 import { ShareReports } from '../components/Reports'
 import { GuideTip } from '../components/Guide'
@@ -138,9 +139,9 @@ export function Journal({ notify, completed, guide, watched }: { notify: (messag
       {narrow && tradeList}
       <section className="stat-row" aria-label="Performance">
         <Tile label="Closed trades" value={stats ? String(stats.closed.length) : undefined} note={stats ? `${stats.wins.length} won · ${stats.losses.length} lost${stats.closed.length > stats.decided ? ` · ${stats.closed.length - stats.decided} even` : ''}` : ''} />
-        <Tile label="Win rate" value={stats?.decided ? `${stats.winRate.toFixed(0)}%` : '—'} note={stats?.decided ? `Avg win ${usd(stats.avgWin)} · avg loss ${usd(stats.avgLoss)}` : 'Close a position to see this'} />
-        <Tile label="Realized P&L" value={stats ? signedUsd(stats.total) : undefined} tone={stats ? Math.sign(stats.total) : 0} note={stats?.closed.length ? `${signedUsd(stats.expectancy)} per trade on average` : ''} />
-        <Tile label="Profit factor" value={stats?.profitFactor ? stats.profitFactor.toFixed(2) : '—'} note="Gross wins ÷ gross losses; above 1 is profitable" />
+        <Tile label={<Term id="win-rate">Win rate</Term>} value={stats?.decided ? `${stats.winRate.toFixed(0)}%` : '—'} note={stats?.decided ? `Avg win ${usd(stats.avgWin)} · avg loss ${usd(stats.avgLoss)}` : 'Close a position to see this'} />
+        <Tile label={<Term id="realized-pnl">Realized P&L</Term>} value={stats ? signedUsd(stats.total) : undefined} tone={stats ? Math.sign(stats.total) : 0} note={stats?.closed.length ? `${signedUsd(stats.expectancy)} per trade on average` : ''} />
+        <Tile label={<Term id="profit-factor">Profit factor</Term>} value={stats?.profitFactor ? stats.profitFactor.toFixed(2) : '—'} note="Gross wins ÷ gross losses; above 1 is profitable" />
         <Tile label="Journaled" value={stats ? `${stats.plannedRate.toFixed(0)}%` : undefined} note={stats ? `of trades have a plan · ${stats.needsReview} to review` : ''} />
       </section>
 
@@ -182,7 +183,7 @@ export function Journal({ notify, completed, guide, watched }: { notify: (messag
   </div>
 }
 
-function Tile({ label, value, note, tone = 0 }: { label: string; value?: string; note?: string; tone?: number }) {
+function Tile({ label, value, note, tone = 0 }: { label: React.ReactNode; value?: string; note?: string; tone?: number }) {
   return <div className="card stat"><span className="stat-label">{label}</span><span className={`stat-value ${tone > 0 ? 'up' : tone < 0 ? 'down' : ''}`}>{value ?? '—'}</span><span className="muted small">{note}</span></div>
 }
 

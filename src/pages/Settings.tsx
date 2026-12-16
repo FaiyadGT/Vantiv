@@ -1,3 +1,4 @@
+import { NotificationsCard } from '../components/NotificationsCard'
 import { useEffect, useState } from 'react'
 import { ExternalLink, LogOut, Monitor, Moon, RefreshCw, Sun } from 'lucide-react'
 import { initials, type Auth } from '../lib/auth'
@@ -80,6 +81,7 @@ export function Settings({ auth, notify, theme, onTheme, onSource, progressStatu
       </div>
     </section>
 
+    {signedIn && <NotificationsCard notify={notify} />}
     {signedIn && <YourData notify={notify} />}
 
     <section className="card settings-section">

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.auth import current_user
 from backend.database import get_session
 from backend.market import SYMBOL
-from backend.models import (CoachCorrection, CoachEvent, LessonNote, WatchNote, LessonCompletion, PaperAccount, PaperBackup, PaperOrder, PriceAlert, QuizResult, User,
+from backend.models import (CoachCorrection, CoachEvent, LessonNote, WatchNote, ReplaySession, ReviewItem, ResearchNote, OptionOrder, OptionsAccount, ClassMember, Classroom, LessonCompletion, PaperAccount, PaperBackup, PaperOrder, PriceAlert, QuizResult, User,
                             UserSettings, WatchlistItem)
 
 router = APIRouter(prefix='/api/data', tags=['your data'])
@@ -163,6 +163,13 @@ async def export_all(user: User = Depends(current_user), db: AsyncSession = Depe
     corrections = await db.scalars(select(CoachCorrection).where(CoachCorrection.user_id == user.id))
     watch_notes = await db.scalars(select(WatchNote).where(WatchNote.user_id == user.id))
     lesson_notes = await db.scalars(select(LessonNote).where(LessonNote.user_id == user.id).order_by(LessonNote.created_at))
+    replays = await db.scalars(select(ReplaySession).where(ReplaySession.user_id == user.id, ReplaySession.status == 'finished').order_by(ReplaySession.id))
+    reviews = await db.scalars(select(ReviewItem).where(ReviewItem.user_id == user.id))
+    research = await db.scalars(select(ResearchNote).where(ResearchNote.user_id == user.id))
+    options_account = await db.get(OptionsAccount, user.id)
+    option_orders = await db.scalars(select(OptionOrder).where(OptionOrder.user_id == user.id).order_by(OptionOrder.id))
+    teaching = await db.scalars(select(Classroom).where(Classroom.owner_id == user.id))
+    joined = await db.scalars(select(Classroom).join(ClassMember, ClassMember.class_id == Classroom.id).where(ClassMember.user_id == user.id))
     body = {
         'format': 'vantiv-export', 'version': 1, 'exported_at': datetime.now(timezone.utc).isoformat(),
         'profile': {'email': user.email, 'display_name': user.display_name, 'created_at': iso(user.created_at)},
@@ -178,6 +185,13 @@ async def export_all(user: User = Depends(current_user), db: AsyncSession = Depe
                     'triggered_price': a.triggered_price, 'message': a.message, 'created_at': iso(a.created_at)} for a in alerts],
         'watchlist_notes': [{'symbol': n.symbol, 'note': n.note, 'tags': n.tags or [], 'updated_at': iso(n.updated_at)} for n in watch_notes],
         'lesson_notes': [{'lesson_id': n.lesson_id, 'kind': n.kind, 'quote': n.quote, 'note': n.note, 'created_at': iso(n.created_at)} for n in lesson_notes],
+        'replays': [{'symbol': r.symbol, 'blind': r.blind, 'result': r.result, 'trades': r.trades, 'finished_at': iso(r.finished_at)} for r in replays],
+        'quiz_review': [{'question_id': r.question_id, 'box': r.box, 'misses': r.misses, 'due_at': iso(r.due_at), 'mastered_at': iso(r.mastered_at)} for r in reviews],
+        'research_notes': [{'symbol': n.symbol, 'answers': n.answers, 'verdict': n.verdict, 'updated_at': iso(n.updated_at)} for n in research],
+        'options': {'cash': options_account.cash if options_account else None, 'starting_cash': options_account.starting_cash if options_account else None,
+                    'orders': [{'symbol': o.symbol, 'kind': o.kind, 'strike': o.strike, 'expiry': o.expiry, 'side': o.side, 'qty': o.qty, 'price': o.price,
+                                'underlying': o.underlying, 'realized_pnl': o.realized_pnl, 'epoch': o.epoch, 'thesis': o.thesis, 'created_at': iso(o.created_at)} for o in option_orders]},
+        'classes': {'teaching': [{'name': c.name, 'created_at': iso(c.created_at)} for c in teaching], 'joined': [{'name': c.name} for c in joined]},
         'coach_corrections': [{'order_id': c.order_id, 'code': c.code, 'reason': c.reason, 'note': c.note, 'created_at': iso(c.created_at)}
                               for c in corrections],
         'cooldown_prompts': [{'codes': e.codes, 'symbol': e.symbol, 'action': e.action, 'created_at': iso(e.created_at)} for e in events],
