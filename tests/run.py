@@ -90,6 +90,8 @@ def run(label: str, command: list[str], env: dict[str, str], timeout: int) -> bo
         failures = re.findall(r'^FAIL.*', output, re.M)
         tail = output.strip().splitlines()[-12:]
         print('\n'.join(f'      {line[:600]}' for line in [*failures, '...', *tail]), flush=True)
+        if os.environ.get('GITHUB_ACTIONS'):  # shows the reason on the run's page, not only in the log
+            print('\n'.join(f'::error title={label}::{line[:300]}' for line in (failures or tail[-3:])[:5]), flush=True)
     return ok
 
 

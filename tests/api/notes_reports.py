@@ -1,7 +1,7 @@
 """Watchlist and lesson notes, chart layouts, company events and shared reports."""
 import asyncio
-from datetime import date, datetime, timedelta, timezone
-from common import check, finish
+from datetime import datetime, timedelta, timezone
+from common import check, finish, new_york_today
 from fastapi.testclient import TestClient
 import backend.paper as paper, backend.events as events
 from backend.main import app
@@ -59,7 +59,7 @@ check('settings PATCH cannot touch layouts', c.patch('/api/progress/settings', j
 
 # Events
 r = c.get('/api/market/events?symbols=AAPL,bad,AAPL').json()
-check('events shape', r['events']['AAPL']['earnings']['estimated'] is True and r['events']['AAPL']['earnings']['date'] > date.today().isoformat(), r)
+check('events shape', r['events']['AAPL']['earnings']['estimated'] is True and r['events']['AAPL']['earnings']['date'] > new_york_today().isoformat(), r)
 check('past ex-div flagged', r['events']['AAPL']['ex_dividend_upcoming'] is False and r['events']['AAPL']['last_dividend']['amount'] == 0.26)
 check('source and time', r['events']['AAPL']['source'] == 'Yahoo Finance' and r['events']['AAPL']['fetched_at'] > 0)
 check('error per symbol', 'BAD' in r['errors'])
@@ -71,7 +71,7 @@ check('invalid symbols', c.get('/api/market/events?symbols=%3Cx%3E').status_code
 c.post('/api/paper/orders', json={'symbol': 'AAA', 'side': 'buy', 'qty': 10, 'order_type': 'market', 'setup': 'breakout', 'thesis': 'Private reasoning', 'stop_price': 95})
 price['AAA'] = 110.0
 c.post('/api/paper/orders', json={'symbol': 'AAA', 'side': 'sell', 'qty': 10, 'order_type': 'market'})
-today = date.today()
+today = new_york_today()
 r = c.post('/api/reports', json={'kind': 'journal', 'start': (today - timedelta(days=7)).isoformat(), 'end': (today + timedelta(days=1)).isoformat(), 'include_notes': False})
 check('create journal report', r.status_code == 201 and len(r.json()['token']) >= 30, r.text)
 token, rid = r.json()['token'], r.json()['id']

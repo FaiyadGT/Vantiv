@@ -1,7 +1,7 @@
 """Replay, quiz review, research, classes, notifications and options practice."""
 import asyncio, math
 from datetime import date, datetime, timedelta, timezone
-from common import check, finish
+from common import check, finish, new_york_today
 from fastapi.testclient import TestClient
 import backend.paper as paper, backend.replay as replay, backend.options as options, backend.research as research, backend.push as push, backend.alerts as alerts
 from backend.config import settings
@@ -215,7 +215,7 @@ async def add_expired():
     from sqlalchemy import select
     async with database.SessionLocal() as db:
         u = await db.scalar(select(User).where(User.email == 'stud@example.com'))
-        db.add(OptionOrder(user_id=u.id, epoch=0, symbol='BBB', kind='put', strike=45.0, expiry=(date.today() - timedelta(days=3)).isoformat(),
+        db.add(OptionOrder(user_id=u.id, epoch=0, symbol='BBB', kind='put', strike=45.0, expiry=(new_york_today() - timedelta(days=3)).isoformat(),
                            side='buy', qty=1, price=2.0, underlying=44.0, iv=0.3))
         await db.commit()
 asyncio.run(add_expired())
