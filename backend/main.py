@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.admin import router as admin_router
 from backend.auth import current_user, router as auth_router
+from backend.demo import router as demo_router
 from backend.market import router as market_router
 from backend.progress import router as progress_router
 from backend.reset import router as reset_router
@@ -56,6 +57,7 @@ async def database_unavailable(_: Request, error: Exception):
     return JSONResponse(status_code=503, content={'detail': database_problem(error)})
 
 app.include_router(auth_router)
+app.include_router(demo_router)
 app.include_router(admin_router)
 app.include_router(market_router)
 app.include_router(progress_router)

@@ -44,6 +44,7 @@ class UserRead(BaseModel):
     email: str
     display_name: str
     is_admin: bool
+    is_demo: bool = False
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 

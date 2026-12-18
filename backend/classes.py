@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth import current_user
+from backend.auth import current_user, full_account
 from backend.challenges import CHALLENGES
 from backend.database import get_session
 from backend.models import Assignment, ChallengeRun, ClassMember, Classroom, LessonCompletion, PaperOrder, QuizResult, User
@@ -160,7 +160,7 @@ async def my_classes(user: User = Depends(current_user), db: AsyncSession = Depe
 
 
 @router.post('', status_code=201)
-async def create_class(payload: ClassIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def create_class(payload: ClassIn, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     count = await db.scalar(select(func.count()).select_from(Classroom).where(Classroom.owner_id == user.id)) or 0
     if count >= MAX_TEACHING:
         raise HTTPException(422, f'You can run up to {MAX_TEACHING} classes. Delete one to make another.')
@@ -171,7 +171,7 @@ async def create_class(payload: ClassIn, user: User = Depends(current_user), db:
 
 
 @router.post('/join')
-async def join(payload: JoinIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def join(payload: JoinIn, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     code = re.sub(r'[\s-]', '', payload.code).upper()
     c = await db.scalar(select(Classroom).where(Classroom.code == code))
     if c is None:

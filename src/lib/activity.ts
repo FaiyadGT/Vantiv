@@ -39,7 +39,7 @@ export function describeAgent(ua: string) {
 export function eventLabel(event: LoginEvent) {
   if (event.kind === 'login') return event.success ? 'Signed in' : 'Sign-in failed'
   if (event.kind === 'password_reset') return event.detail === 'admin' ? 'Reset password (admin link)' : 'Reset password (email link)'
-  return { signup: 'Created account', logout: 'Signed out', password_change: 'Changed password' }[event.kind] ?? event.kind
+  return { signup: 'Created account', logout: 'Signed out', password_change: 'Changed password', demo: 'Started a demo' }[event.kind] ?? event.kind
 }
 
 export function failureReason(detail: string) {

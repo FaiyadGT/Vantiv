@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Result } from './hooks'
 
-export type User = { id: number; email: string; display_name: string; is_admin: boolean; created_at: string }
+export type User = { id: number; email: string; display_name: string; is_admin: boolean; is_demo: boolean; created_at: string }
 /** `unavailable` means the API could not be reached, so accounts can't be used right now. */
 export type AuthStatus = 'loading' | 'signed-in' | 'signed-out' | 'unavailable'
 export type Auth = ReturnType<typeof useAuth>
@@ -79,6 +79,8 @@ export function useAuth() {
     run('login', 'POST', { email, password }, 'Could not sign in.', signedIn), [run])
   const signUp = useCallback((email: string, password: string, displayName: string) =>
     run('register', 'POST', { email, password, display_name: displayName }, 'Could not create the account.', signedIn), [run])
+  /** Opens a private, throwaway account with sample activity. */
+  const startDemo = useCallback(() => run('demo', 'POST', {}, 'Could not start the demo.', signedIn), [run])
   const signOut = useCallback(() =>
     run('logout', 'POST', undefined, 'Could not sign out.', () => { setUser(null); setStatus('signed-out') }), [run])
   const updateName = useCallback((displayName: string) =>
@@ -101,5 +103,5 @@ export function useAuth() {
   const resetPassword = useCallback((token: string, password: string) =>
     run('reset', 'POST', { token, password }, 'Could not reset the password.', signedIn), [run])
 
-  return { status, user, problem, refresh, forgotPassword, checkReset, resetPassword, signIn, signUp, signOut, updateName, changePassword, deleteAccount }
+  return { status, user, problem, refresh, forgotPassword, checkReset, resetPassword, signIn, signUp, startDemo, signOut, updateName, changePassword, deleteAccount }
 }

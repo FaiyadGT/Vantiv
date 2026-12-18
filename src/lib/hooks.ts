@@ -140,7 +140,7 @@ async function fetchAccountList(): Promise<WatchItem[]> {
  * Signed-in users keep their watchlist in their account; guests keep it in this browser.
  * The first time an account is used in a browser, symbols saved there as a guest are copied in.
  */
-export function useWatchlist(account: { ready: boolean; userId: number | null }) {
+export function useWatchlist(account: { ready: boolean; userId: number | null; demo?: boolean }) {
   const [mode, setMode] = useState<StorageMode>('loading')
   const [items, setItems] = useState<WatchItem[]>([])
   const [synced, setSynced] = useState(0)
@@ -161,7 +161,7 @@ export function useWatchlist(account: { ready: boolean; userId: number | null })
       try {
         let list = await fetchAccountList()
         const flag = `vantiv-watchlist-synced-${userId}`
-        if (!localStorage.getItem(flag)) {
+        if (!account.demo && !localStorage.getItem(flag)) { // a demo comes with its own list
           const missing = readLocal().filter((local) => !list.some((item) => item.symbol === local.symbol))
           for (const item of [...missing].reverse()) {
             await fetch('/api/watchlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: item.symbol, company_name: item.name }) })
@@ -175,7 +175,7 @@ export function useWatchlist(account: { ready: boolean; userId: number | null })
       }
     })()
     return () => { cancelled = true }
-  }, [account.ready, account.userId])
+  }, [account.ready, account.userId, account.demo])
 
   useEffect(() => {
     if (mode === 'local') localStorage.setItem(LOCAL_KEY, JSON.stringify(items))

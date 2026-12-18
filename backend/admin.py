@@ -34,7 +34,8 @@ async def _user_row(db: AsyncSession, user_id: int) -> AdminUserRead:
 @router.get('/stats', response_model=AdminStats)
 async def stats(db: AsyncSession = Depends(get_session)):
     now = now_utc()
-    count = lambda *where: select(func.count()).select_from(User).where(*where)  # noqa: E731
+    # Demo accounts are throwaway visitors, not people who signed up, so they're left out here and in the list.
+    count = lambda *where: select(func.count()).select_from(User).where(~User.is_demo_row(), *where)  # noqa: E731
     events = lambda *where: select(func.count(LoginEvent.id)).where(LoginEvent.created_at >= now - timedelta(hours=24), *where)  # noqa: E731
     return AdminStats(
         users=await db.scalar(count()),
@@ -43,13 +44,13 @@ async def stats(db: AsyncSession = Depends(get_session)):
         signups_7d=await db.scalar(count(User.created_at >= now - timedelta(days=7))),
         logins_24h=await db.scalar(events(LoginEvent.kind == 'login', LoginEvent.success)),
         failed_logins_24h=await db.scalar(events(LoginEvent.kind == 'login', LoginEvent.success.is_(False))),
-        active_sessions=await db.scalar(select(func.count(AuthSession.id)).where(AuthSession.expires_at > now)),
+        active_sessions=await db.scalar(select(func.count(AuthSession.id)).join(User, User.id == AuthSession.user_id).where(AuthSession.expires_at > now, ~User.is_demo_row())),
     )
 
 @router.get('/users', response_model=list[AdminUserRead])
 async def list_users(q: str = Query('', max_length=254), db: AsyncSession = Depends(get_session)):
     # Every account, newest first. No cap: admins should always see everyone who signed up.
-    query = select(User, _active_sessions(), _watchlist_count(), _lessons_completed()).order_by(User.created_at.desc(), User.id.desc())
+    query = select(User, _active_sessions(), _watchlist_count(), _lessons_completed()).where(~User.is_demo_row()).order_by(User.created_at.desc(), User.id.desc())
     if q.strip():
         term = f'%{q.strip().lower()}%'
         query = query.where(or_(func.lower(User.email).like(term), func.lower(User.display_name).like(term)))

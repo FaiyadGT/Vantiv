@@ -52,7 +52,7 @@ async function send(op: Op) {
   return response
 }
 
-export function useProgress(userId: number | null) {
+export function useProgress(userId: number | null, demo = false) {
   const [state, setState] = useState<ProgressState>(() => (userId ? read(cacheKey(userId), EMPTY) : EMPTY))
   const [status, setStatus] = useState<SyncStatus>('loading')
   const user = useRef(userId)
@@ -111,14 +111,14 @@ export function useProgress(userId: number | null) {
     ;(async () => {
       try {
         await flush() // send anything queued while offline first, so the server copy includes it
-        const legacy = !localStorage.getItem(importedKey(userId)) ? legacyProgress() : null
+        const legacy = !demo && !localStorage.getItem(importedKey(userId)) ? legacyProgress() : null
         const response = legacy
           ? await fetch('/api/progress/import', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(legacy) })
           : await fetch('/api/progress', { credentials: 'same-origin' })
         if (!response.ok) throw new Error(String(response.status))
         const data = fromApi(await response.json())
         if (legacy) localStorage.setItem(importedKey(userId), '1')
-        else if (!localStorage.getItem(importedKey(userId))) localStorage.setItem(importedKey(userId), '1')
+        else if (!demo && !localStorage.getItem(importedKey(userId))) localStorage.setItem(importedKey(userId), '1')
         if (live) {
           // Settings changed while loading may not be in the server's copy yet; they win over it.
           const queued = read<Op[]>(outboxKey(userId), [])
@@ -135,7 +135,7 @@ export function useProgress(userId: number | null) {
     window.addEventListener('online', retry)
     const timer = setInterval(retry, 30_000)
     return () => { live = false; window.removeEventListener('online', retry); clearInterval(timer) }
-  }, [userId, flush])
+  }, [userId, demo, flush])
 
   const markComplete = useCallback((lessonId: string) => {
     setState((s) => (s.completed.includes(lessonId) ? s : { ...s, completed: [...s.completed, lessonId] }))

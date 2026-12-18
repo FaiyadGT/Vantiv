@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from backend.config import settings
 from backend.database import get_session
-from backend.models import AuthSession, ChallengeRun, LessonNote, PracticeReport, WatchNote, ReplaySession, ReviewItem, ResearchNote, PushSubscription, OptionOrder, OptionsAccount, CoachCorrection, CoachEvent, LessonCompletion, PaperBackup, PriceAlert, LoginEvent, PaperAccount, PaperOrder, PasswordReset, QuizResult, User, UserSettings, WatchlistItem
+from backend.models import DEMO_DOMAIN, AuthSession, ChallengeRun, LessonNote, PracticeReport, WatchNote, ReplaySession, ReviewItem, ResearchNote, PushSubscription, OptionOrder, OptionsAccount, CoachCorrection, CoachEvent, LessonCompletion, PaperBackup, PriceAlert, LoginEvent, PaperAccount, PaperOrder, PasswordReset, QuizResult, User, UserSettings, WatchlistItem
 from backend.schemas import AccountDelete, LoginEventRead, LoginRequest, PasswordChange, ProfileUpdate, RegisterRequest, UserRead
 from backend.security import (
     DUMMY_HASH, hash_password, hash_token, login_limiter_account, login_limiter_ip, new_session_token, verify_password,
@@ -39,9 +39,9 @@ def record(db: AsyncSession, request: Request, kind: str, email: str, *, user: U
         ip=client_ip(request)[:64], user_agent=request.headers.get('user-agent', '')[:255],
     ))
 
-async def _start_session(db: AsyncSession, user: User, response: Response) -> None:
+async def _start_session(db: AsyncSession, user: User, response: Response, lifetime: timedelta | None = None) -> None:
     token = new_session_token()
-    lifetime = timedelta(days=settings.session_days)
+    lifetime = lifetime or timedelta(days=settings.session_days)
     db.add(AuthSession(token_hash=hash_token(token), user_id=user.id, expires_at=now_utc() + lifetime))
     user.last_login_at = now_utc()
     await db.commit()
@@ -74,6 +74,24 @@ async def current_user(request: Request, db: AsyncSession = Depends(get_session)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, 'Sign in to continue.')
     return user
 
+async def full_account(user: User = Depends(current_user)) -> User:
+    """For things that reach other people or outlive the visit, which a throwaway demo account can't do."""
+    if user.is_demo:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'This isn’t available in the demo. Create a free account to use it.')
+    return user
+
+async def purge_users(db: AsyncSession, ids: list[int]) -> None:
+    """Delete accounts and everything that belongs to them. The caller commits."""
+    if not ids:
+        return
+    from backend.classes import delete_user_classes
+    for user_id in ids:
+        await delete_user_classes(user_id, db)
+    for table in (WatchlistItem, AuthSession, LoginEvent, LessonCompletion, QuizResult, UserSettings, PasswordReset, CoachEvent, PriceAlert, PaperBackup, CoachCorrection, ChallengeRun, WatchNote, LessonNote, PracticeReport,
+                  ReplaySession, ReviewItem, ResearchNote, PushSubscription, OptionOrder, OptionsAccount, PaperOrder, PaperAccount):
+        await db.execute(delete(table).where(table.user_id.in_(ids)))
+    await db.execute(delete(User).where(User.id.in_(ids)))
+
 async def require_admin(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, 'Admin access required.')
@@ -81,6 +99,8 @@ async def require_admin(user: User = Depends(current_user)) -> User:
 
 @router.post('/register', response_model=UserRead, status_code=201)
 async def register(payload: RegisterRequest, request: Request, response: Response, db: AsyncSession = Depends(get_session)):
+    if payload.email.endswith(f'@{DEMO_DOMAIN}'):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'That email address is reserved for demo accounts. Use your own.')
     user = User(email=payload.email, password_hash=await run_in_threadpool(hash_password, payload.password), display_name=payload.display_name.strip())
     db.add(user)
     try:
@@ -121,9 +141,12 @@ async def logout(request: Request, db: AsyncSession = Depends(get_session)):
     row = await _session_for(request, db)
     if row is not None:
         user = await db.get(User, row.user_id)
-        if user:
-            record(db, request, 'logout', user.email, user=user)
-        await db.delete(row)
+        if user and user.is_demo:
+            await purge_users(db, [user.id])  # nothing in a demo is worth keeping, and nobody can get back in
+        else:
+            if user:
+                record(db, request, 'logout', user.email, user=user)
+            await db.delete(row)
         await db.commit()
     response = Response(status_code=204)
     _clear_cookie(response)
@@ -147,7 +170,7 @@ async def my_activity(user: User = Depends(current_user), db: AsyncSession = Dep
     return list(await db.scalars(query))
 
 @router.post('/password', status_code=204)
-async def change_password(payload: PasswordChange, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def change_password(payload: PasswordChange, request: Request, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     if not await run_in_threadpool(verify_password, payload.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Your current password is incorrect.')
     user.password_hash = await run_in_threadpool(hash_password, payload.new_password)
@@ -159,17 +182,12 @@ async def change_password(payload: PasswordChange, request: Request, user: User 
     return Response(status_code=204)
 
 @router.post('/delete-account', status_code=204)
-async def delete_account(payload: AccountDelete, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def delete_account(payload: AccountDelete, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     if not await run_in_threadpool(verify_password, payload.password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Password is incorrect.')
     if user.is_admin and await db.scalar(select(User.id).where(User.is_admin, User.id != user.id, User.disabled.is_(False)).limit(1)) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'You are the only admin. Make someone else an admin before deleting this account.')
-    from backend.classes import delete_user_classes
-    await delete_user_classes(user.id, db)
-    for table in (WatchlistItem, AuthSession, LoginEvent, LessonCompletion, QuizResult, UserSettings, PasswordReset, CoachEvent, PriceAlert, PaperBackup, CoachCorrection, ChallengeRun, WatchNote, LessonNote, PracticeReport,
-                  ReplaySession, ReviewItem, ResearchNote, PushSubscription, OptionOrder, OptionsAccount, PaperOrder, PaperAccount):
-        await db.execute(delete(table).where(table.user_id == user.id))
-    await db.delete(user)
+    await purge_users(db, [user.id])
     await db.commit()
     response = Response(status_code=204)
     _clear_cookie(response)

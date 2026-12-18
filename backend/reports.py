@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth import current_user
+from backend.auth import current_user, full_account
 from backend.challenges import CHALLENGES
 from backend.coach import analyse, apply_corrections
 from backend.database import get_session
@@ -121,7 +121,7 @@ def report_out(r: PracticeReport) -> dict:
 
 
 @router.post('', status_code=201)
-async def create(payload: ReportIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def create(payload: ReportIn, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     count = await db.scalar(select(func.count()).select_from(PracticeReport).where(PracticeReport.user_id == user.id))
     if count >= MAX_REPORTS:
         raise HTTPException(422, f'You have {MAX_REPORTS} reports. Delete an old one to make another.')

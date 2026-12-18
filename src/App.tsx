@@ -58,8 +58,8 @@ export default function App() {
   const theme = useTheme()
   const { health, check } = useApiHealth()
   const auth = useAuth()
-  const watch = useWatchlist({ ready: auth.status !== 'loading', userId: auth.user?.id ?? null })
-  const progress = useProgress(auth.user?.id ?? null)
+  const watch = useWatchlist({ ready: auth.status !== 'loading', userId: auth.user?.id ?? null, demo: auth.user?.is_demo })
+  const progress = useProgress(auth.user?.id ?? null, auth.user?.is_demo)
   const completed = progress.completed
   const progressLoaded = progress.status !== 'loading'
   const [localName, setLocalName] = useLocalStorage('vantiv-display-name', '')
@@ -127,6 +127,7 @@ export default function App() {
   }, [auth, setLocalName, notify])
 
   const signOut = useCallback(() => { void auth.signOut().then((r) => notify(r.ok ? 'Signed out.' : r.message)) }, [auth, notify])
+  const leaveDemo = useCallback(() => { void auth.signOut().then((r) => { if (r.ok) navigate('signup'); else notify(r.message) }) }, [auth, notify])
 
   const { markComplete, saveSetting } = progress
   const completeLesson = useCallback((id: string) => {
@@ -170,7 +171,7 @@ export default function App() {
       { id: 'add', group: 'Actions', label: 'Add symbol to watchlist…', run: () => setAddOpen(true) },
       { id: 'trade', group: 'Actions', label: 'Place a paper trade…', keywords: 'buy sell order practice simulated', run: () => navigate('trade') },
       ...(auth.status === 'signed-in'
-        ? [{ id: 'signout', group: 'Actions', label: 'Sign out', keywords: 'log out account', run: signOut }]
+        ? [{ id: 'signout', group: 'Actions', label: auth.user?.is_demo ? 'Leave the demo' : 'Sign out', keywords: 'sign out log out account', run: signOut }]
         : [{ id: 'signin', group: 'Actions', label: 'Sign in', keywords: 'log in account', run: () => navigate('signin') },
            { id: 'signup', group: 'Actions', label: 'Create account', keywords: 'register sign up', run: () => navigate('signup') }]),
       { id: 'tour', group: 'Actions', label: 'Take the tour of VANTIV', keywords: 'tutorial walkthrough help onboarding introduction', run: () => setTourOpen(true) },
@@ -246,9 +247,13 @@ export default function App() {
           <button className="icon-btn" aria-label={`Switch to ${theme.resolved === 'dark' ? 'light' : 'dark'} theme`} title="Toggle theme" onClick={toggleTheme}>
             {theme.resolved === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          <a className="account-btn" href="#/settings" title={`Signed in as ${auth.user.email}`} aria-label={`${initials(auth.user.display_name || auth.user.email)}: account settings for ${auth.user.email}`}><span className="avatar">{initials(auth.user.display_name || auth.user.email)}</span></a>
+          <a className="account-btn" href="#/settings" title={auth.user.is_demo ? 'Demo account' : `Signed in as ${auth.user.email}`} aria-label={`${initials(auth.user.display_name || auth.user.email)}: account settings for ${auth.user.is_demo ? 'the demo' : auth.user.email}`}><span className="avatar">{initials(auth.user.display_name || auth.user.email)}</span></a>
         </div>
       </header>
+      {auth.user.is_demo && <aside className="demo-bar" aria-label="Demo account">
+        <p><b>You’re in the demo.</b> The trades are examples at real past prices, picked to show wins, losses and mistakes. Change anything you like; it’s deleted when you leave.</p>
+        <button className="btn btn-sm btn-primary" onClick={leaveDemo}>Create your own account</button>
+      </aside>}
 
       <main className="content" id="main" tabIndex={-1} ref={mainRef}>
         {route.page === 'overview' && <Overview symbol={route.param} watchlist={watch.items} loading={watch.mode === 'loading'} completed={completed} displayName={displayName} onAdd={quickAdd} onOpenAdd={() => setAddOpen(true)}

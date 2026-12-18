@@ -106,7 +106,7 @@ async def forgot_password(payload: ForgotRequest, request: Request, db: AsyncSes
     reset_limiter_email.fail(payload.email)
     reset_limiter_ip.fail(ip)
     user = await db.scalar(select(User).where(User.email == payload.email))
-    if user is None or user.disabled:
+    if user is None or user.disabled or user.is_demo:
         return generic  # same answer either way, so the form doesn't reveal who has an account
     link, _ = await create_link(db, user, request, 'self')
     await db.commit()

@@ -3,6 +3,9 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, Stri
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.database import Base
 
+# Demo accounts are told apart by this email domain. `.invalid` can never be a real address, and sign-up refuses it.
+DEMO_DOMAIN = 'demo.vantiv.invalid'
+
 class User(Base):
     __tablename__ = 'users'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -13,6 +16,15 @@ class User(Base):
     disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def is_demo(self) -> bool:
+        return self.email.endswith(f'@{DEMO_DOMAIN}')
+
+    @classmethod
+    def is_demo_row(cls):
+        """The same test as `is_demo`, for queries."""
+        return cls.email.endswith(f'@{DEMO_DOMAIN}', autoescape=True)
 
 class AuthSession(Base):
     """A signed-in browser. Only a SHA-256 hash of the cookie token is stored."""

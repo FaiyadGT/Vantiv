@@ -6,7 +6,7 @@ VANTIV is a market dashboard and investing course in one app: a watchlist and ch
 
 VANTIV is for learning. Prices can be delayed and nothing in the app is investment advice.
 
-**Live site: <https://vantiv.vercel.app>** (create an account to get in). API docs: <https://vantiv.vercel.app/api/docs>.
+**Live site: <https://vantiv.vercel.app>** (choose "Try the demo" to look around without an account). API docs: <https://vantiv.vercel.app/api/docs>.
 
 ## Run it locally
 
@@ -22,7 +22,8 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 
 ## Features
 
-- **Sign-in required.** Signed-out visitors only see the sign-in screen. Any deep link they opened (a lesson, say) is kept and shown after they sign in.
+- **One-click demo:** "Try the demo" on the sign-in screen opens a sample account with paper trades, journal entries, a watchlist, notes and quiz scores. The trades are picked from real past prices. Each visitor gets their own copy, which is deleted when they leave or within about a day. Demos can't use classes, practice reports or notifications.
+- **Sign-in required.** Signed-out visitors only see the sign-in screen, which has working samples of a chart, a lesson question and a position-size calculator. Any deep link they opened (a lesson, say) is kept and shown after they sign in.
 - **Overview:** S&P 500, Nasdaq, Dow and VIX, a price chart for any index or ticker with 1D / 1W / 1M / 3M / 1Y / 5Y ranges, your watchlist, and the day's biggest moves among 14 large caps.
 - **Watchlist:** add any US-listed stock or ETF ticker, see price, today's change and a one-month trend, then sort, filter, or undo a removal. Saved to your account.
 - **Real market data** from Yahoo Finance, Twelve Data or Tiingo, switchable per server and per user (see [Market data](#market-data)).
@@ -205,6 +206,23 @@ Price alerts always show in the app. To also send them as notifications while VA
 3. Users turn notifications on in Settings → Alert notifications. On iPhone and iPad, the app has to be added to the Home Screen first.
 
 Alerts are checked by a scheduled call to `/api/cron/alerts`. `vercel.json` runs it once each weekday after the close, which is all Vercel's free plan allows. For checks every 15 minutes during market hours, turn on the GitHub Actions workflow in `.github/workflows/alerts-cron.yml`: add `CRON_SECRET` as a repository secret and a repository variable `ALERTS_CRON` set to `on` (and `APP_URL` if the site isn't at vantiv.vercel.app). Keep the keys and secret out of the repository.
+
+## Tests
+
+The suites in `tests/` cover the API (`tests/api`) and the app in a real browser (`tests/browser`, headless Chrome). They use throwaway databases and made-up market data, so they need no keys and never touch your own data.
+
+```sh
+pip install -r requirements-dev.txt
+npm install
+npm test                          # everything
+python tests/run.py api           # API only
+python tests/run.py browser       # browser only
+python tests/run.py demo tour     # suites by name
+```
+
+Ports 5199 and 8099 and up need to be free. Set `CHROME_PATH` if Chrome isn't in a usual place, and `SCREENSHOTS` to a folder to save screenshots.
+
+GitHub Actions runs the type check, the production build and every suite on each push and pull request ([tests.yml](.github/workflows/tests.yml)). Vercel deploys `main` on its own schedule, so a failing run doesn't stop a deployment unless you require the checks to pass first.
 
 ## Deploy to Vercel
 

@@ -81,7 +81,7 @@ export function Settings({ auth, notify, theme, onTheme, onSource, progressStatu
       </div>
     </section>
 
-    {signedIn && <NotificationsCard notify={notify} />}
+    {signedIn && !signedIn.is_demo && <NotificationsCard notify={notify} />}
     {signedIn && <YourData notify={notify} />}
 
     <section className="card settings-section">
@@ -151,7 +151,7 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
 
   async function signOut() {
     const result = await auth.signOut()
-    notify(result.ok ? 'Signed out.' : result.message)
+    notify(!result.ok ? result.message : auth.user?.is_demo ? 'Demo closed and its data deleted.' : 'Signed out.')
   }
 
   if (auth.status === 'loading') return <section className="card settings-section"><div className="settings-row"><div><h2>Account</h2><p>Checking…</p></div></div></section>
@@ -163,10 +163,11 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
   return <section className="card settings-section" id="account">
     <div className="settings-row">
       <div className="account-id"><span className="avatar lg" aria-hidden="true">{initials(user.display_name || user.email)}</span>
-        <div><h2>{user.display_name || 'Account'}{user.is_admin && <a className="tag tag-link" href="#/admin">Admin</a>}</h2><p>{user.email} · member since {parseUtc(user.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</p></div></div>
-      <button className="btn" onClick={() => void signOut()}><LogOut size={14} /> Sign out</button>
+        <div><h2>{user.display_name || 'Account'}{user.is_admin && <a className="tag tag-link" href="#/admin">Admin</a>}</h2><p>{user.is_demo ? 'Demo account · deleted when you leave, or after a day' : <>{user.email} · member since {parseUtc(user.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</>}</p></div></div>
+      <button className="btn" onClick={() => void signOut()}><LogOut size={14} /> {user.is_demo ? 'Leave the demo' : 'Sign out'}</button>
     </div>
 
+    {!user.is_demo && <>
     <div className="settings-row">
       <div><h2>Password</h2><p>Changing it signs you out everywhere else.</p></div>
       {panel !== 'password' && <button className="btn" onClick={() => { close(); setPanel('password') }}>Change password</button>}
@@ -190,6 +191,7 @@ function AccountSection({ auth, notify }: { auth: Auth; notify: (message: string
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="row-gap"><button className="btn btn-danger" type="submit" disabled={busy || !current}>{busy ? 'Deleting…' : 'Delete my account'}</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
     </form>}
+    </>}
   </section>
 }
 

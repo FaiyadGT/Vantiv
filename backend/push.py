@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.alerts import INDICATOR_KINDS, evaluate, snapshot
-from backend.auth import current_user
+from backend.auth import current_user, full_account
 from backend.config import settings
 from backend.database import get_session
 from backend.models import PriceAlert, PushSubscription, User
@@ -99,7 +99,7 @@ async def config(user: User = Depends(current_user), db: AsyncSession = Depends(
 
 
 @router.post('/push/subscribe', status_code=201)
-async def subscribe(payload: SubscriptionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
+async def subscribe(payload: SubscriptionIn, user: User = Depends(full_account), db: AsyncSession = Depends(get_session)):
     if not enabled():
         raise HTTPException(503, 'Notifications aren’t set up on this server yet.')
     sub = await db.scalar(select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint))

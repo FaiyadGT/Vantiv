@@ -22,7 +22,7 @@ export const checklist: { id: string; q: string; hint: string }[] = [
   { id: 'customers', q: 'Who are its customers, and why do they keep buying?', hint: 'Consumers or businesses? One-off purchases or subscriptions? Is it reliant on a few big customers?' },
   { id: 'competition', q: 'Who are the main competitors?', hint: 'Name two or three. How does this company’s size, price and growth compare with theirs?' },
   { id: 'advantage', q: 'What protects it from competition?', hint: 'A brand, network effects, patents, low costs, high switching costs? Or nothing in particular?' },
-  { id: 'growth', q: 'Is revenue growing, and is the business profitable?', hint: 'Look at revenue growth and margins below. Rising sales with shrinking margins is worth questioning.' },
+  { id: 'growth', q: 'Is revenue growing, and is the business profitable?', hint: 'Look at revenue growth and margins in the key numbers. Rising sales with shrinking margins is worth questioning.' },
   { id: 'risks', q: 'What could go badly wrong?', hint: 'Debt, competition, regulation, one key product, customers or a key person. The 10-K lists “risk factors”.' },
   { id: 'valuation', q: 'Does the price look reasonable for what you get?', hint: 'Compare the P/E or price-to-sales with similar companies and with its own history, not with a single rule of thumb.' },
   { id: 'sell_if', q: 'What would make you change your mind or sell?', hint: 'Write it now, before you own it: e.g. “two quarters of falling revenue” or “the price falls below my stop”.' },
