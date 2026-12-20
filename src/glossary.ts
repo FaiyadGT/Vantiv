@@ -79,7 +79,7 @@ export const glossary: GlossaryTerm[] = [
   { id: 'vega', term: 'Vega', def: 'How much an option’s price changes for each 1-point change in volatility.', lesson: 'options-pricing' },
   { id: 'fomo', term: 'FOMO', def: 'Fear of missing out: chasing a stock because it’s already moving, usually without a plan.', lesson: 'behavioral-biases', aliases: ['chasing'] },
   { id: 'revenge-trading', term: 'Revenge trading', def: 'Rushing into a new trade to win back a loss. It tends to make losses bigger.', lesson: 'behavioral-biases' },
-  { id: 'paper-trading', term: 'Paper trading', def: 'Practising with virtual money at real prices. No real money is at risk, and results can feel easier than real trading.', lesson: 'trading-plan' },
+  { id: 'paper-trading', term: 'Paper trading', def: 'Practicing with virtual money at real prices. No real money is at risk, and results can feel easier than real trading.', lesson: 'trading-plan' },
 ]
 
 const byId = new Map(glossary.map((t) => [t.id, t]))

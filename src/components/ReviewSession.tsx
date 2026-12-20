@@ -92,7 +92,7 @@ export function ReviewSession() {
         <h3 className="intro-subhead"><CalendarClock size={15} /> Coming up</h3>
         <ul className="review-upcoming">{data.upcoming.slice(0, 8).map((r) => <li key={r.question_id}><span>{questionFor(r.question_id)?.question.prompt ?? 'Question'}</span>
           <span className="muted small">{BOX_LABEL[r.box] ?? ''} · due {when(r.due_at)} · <a href={`#/learn/${r.lesson_id}`}>{lessonTitle(r.lesson_id)}</a></span></li>)}</ul>
-        <div className="row-gap"><button className="btn" onClick={startEarly}>Practise the next ones early</button>{results.length > 0 && <button className="btn" onClick={() => void load()}>Check for more due</button>}</div>
+        <div className="row-gap"><button className="btn" onClick={startEarly}>Practice the next ones early</button>{results.length > 0 && <button className="btn" onClick={() => void load()}>Check for more due</button>}</div>
       </>}
     </article>
   }

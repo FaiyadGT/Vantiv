@@ -102,7 +102,7 @@ function AccountStrip({ state, onReset }: { state: OptState; onReset: (cash: num
       ? <span className="row-gap"><label className="sr-only" htmlFor="opt-cash">Starting cash</label><select id="opt-cash" className="input input-sm" value={cash} onChange={(e) => setCash(Number(e.target.value))}>{state.cash_choices.map((c) => <option key={c} value={c}>{usd(c, 0)}</option>)}</select>
           <button className="btn btn-sm btn-danger" onClick={() => { setConfirm(false); onReset(cash) }}>Reset</button><button className="btn btn-sm" onClick={() => setConfirm(false)}>Cancel</button></span>
       : <button className="btn btn-sm" onClick={() => setConfirm(true)}><RotateCcw size={14} /> Start over</button>}</div>
-    <p className="muted small stat-strip-note">A separate balance from stock paper trading, so practising options doesn’t affect your other results.</p>
+    <p className="muted small stat-strip-note">A separate balance from stock paper trading, so practicing options doesn’t affect your other results.</p>
   </section>
 }
 

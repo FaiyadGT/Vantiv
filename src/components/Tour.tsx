@@ -16,7 +16,7 @@ type Step = {
 }
 
 const steps: Step[] = [
-  { id: 'welcome', title: 'Welcome to VANTIV', body: 'Learn how investing works, then practise with virtual money at real market prices. This tour shows you where everything is. It takes about a minute.' },
+  { id: 'welcome', title: 'Welcome to VANTIV', body: 'Learn how investing works, then practice with virtual money at real market prices. This tour shows you where everything is. It takes about a minute.' },
   { id: 'nav', title: 'Everything starts from the menu', target: '.sidebar .nav[aria-label="Main"]', drawer: true, page: 'overview',
     body: 'These five pages are the heart of the app. The next few steps open each one so you can see what it’s for.' },
   { id: 'overview', title: 'Overview', target: '.sidebar a[href="#/overview"]', drawer: true, page: 'overview',
@@ -24,12 +24,12 @@ const steps: Step[] = [
   { id: 'watchlist', title: 'Watchlist', target: '.sidebar a[href="#/watchlist"]', drawer: true, page: 'watchlist',
     body: 'The stocks and funds you follow, with today’s change and a one-month trend. Set price alerts here too.' },
   { id: 'trade', title: 'Paper trading', target: '.sidebar a[href="#/trade"]', drawer: true, page: 'trade',
-    body: 'Practise buying and selling with $100,000 of virtual money. Nothing here is a real trade, so mistakes cost nothing.' },
+    body: 'Practice buying and selling with $100,000 of virtual money. Nothing here is a real trade, so mistakes cost nothing.' },
   { id: 'journal', title: 'Journal', target: '.sidebar a[href="#/journal"]', drawer: true, page: 'journal',
     body: 'Every paper trade lands here. Write down why you traded and how it went, and the coach points out habits worth fixing.' },
   { id: 'learn', title: 'Learn', target: '.sidebar a[href="#/learn"]', drawer: true, page: 'learn',
     body: 'Short lessons with quizzes, from the basics to options and valuation. Pick a learning path for a goal, or browse by topic.' },
-  { id: 'tools', title: 'More ways to practise', target: '.sidebar .nav-tools', drawer: true, page: 'learn',
+  { id: 'tools', title: 'More ways to practice', target: '.sidebar .nav-tools', drawer: true, page: 'learn',
     body: 'Research a company, replay past markets day by day, try options, plan a long-term goal, or join a class with a code from your teacher.' },
   { id: 'search', title: 'Search anything', target: '.search-trigger', page: 'overview',
     body: 'Find a lesson, jump to a page or look up a ticker. Press Ctrl K (⌘ K on a Mac) from anywhere to open it.' },

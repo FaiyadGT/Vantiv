@@ -21,7 +21,8 @@ export function pointIndexAt(points: Point[], seconds: number): number | null {
   if (!points.length || points[0].t === undefined) return null
   const first = points[0].t!, last = points[points.length - 1].t!
   const step = points.length > 1 ? (last - first) / (points.length - 1) : 0
-  if (seconds < first - step || seconds > last + Math.max(step, 86400)) return null
+  // Orders placed over a weekend or holiday fill at the last close, so they belong on the last bar.
+  if (seconds < first - step || seconds > last + Math.max(step, 5 * 86400)) return null
   let best = 0
   for (let i = 0; i < points.length; i++) if (Math.abs(points[i].t! - seconds) < Math.abs(points[best].t! - seconds)) best = i
   return best

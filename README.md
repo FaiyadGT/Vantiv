@@ -2,7 +2,7 @@
 
 Follow the market. Learn how it works.
 
-VANTIV is a market dashboard and investing course in one app: a watchlist and charts with real market data, next to 29 lessons and 11 section tests that go from what a share is to how options are priced, plus paper trading and a trade journal to practise with. It's a React + TypeScript frontend with a FastAPI backend, PostgreSQL for accounts and watchlists, and it runs locally with Docker Compose or on Vercel.
+VANTIV is a market dashboard and investing course in one app: a watchlist and charts with real market data, next to 29 lessons and 11 section tests that go from what a share is to how options are priced, plus paper trading and a trade journal to practice with. It's a React + TypeScript frontend with a FastAPI backend, PostgreSQL for accounts and watchlists, and it runs locally with Docker Compose or on Vercel.
 
 VANTIV is for learning. Prices can be delayed and nothing in the app is investment advice.
 
@@ -34,7 +34,7 @@ For frontend work without Docker, run `npm install` then `npm run dev`, and star
 - **Lessons picked from your trading:** Learn and Journal recommend lessons based on the mistakes in your trades, for example the position sizing lesson after an oversized loss or the stop-loss lesson after holding past your stop.
 - **Charts:** 20- and 50-period moving averages and RSI(14) on the paper trading chart and in the technical analysis lessons.
 - **Real-world costs:** the Journal estimates what your paper trades would have kept after commissions, spread and short- or long-term capital gains tax, with assumptions you can edit.
-- **Market context:** each lesson ends with "On a real chart", which shows two or three real tickers that illustrate the idea, with a note on what to look for, a live chart, recent headlines and a link to practise the idea in paper trading. The Overview and paper trading pages also show recent headlines for the selected ticker.
+- **Market context:** each lesson ends with "On a real chart", which shows two or three real tickers that illustrate the idea, with a note on what to look for, a live chart, recent headlines and a link to practice the idea in paper trading. The Overview and paper trading pages also show recent headlines for the selected ticker.
 - **Getting started guide:** new accounts get a four-step guide (add a ticker, read a chart, place a paper trade, review it in the journal) with tips on each page. It can be dismissed and brought back from Help.
 - **Portfolio and risk view:** on the Paper trading page, allocation by ticker, sector and asset type; concentration (largest position, top three, effective number of positions, largest sector); the loss if every stop is hit; and a "what if prices fall" scenario for the whole account, the largest position or one sector, with and without your stop orders.
 - **Trade replay:** open any trade in the Journal to see the chart around it with buy and sell markers, the stop and target, and notes on the best and worst prices while the position was held.

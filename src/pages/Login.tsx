@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Logo } from '../components/Logo'
 import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay, Eye, EyeOff, KeyRound, Lock, Mail, Moon, RefreshCw, ShieldCheck, Sun, User } from 'lucide-react'
-import { LoginShowcase } from '../components/LoginShowcase'
+import { LoginShowcase, LoginTape, useMotion } from '../components/LoginShowcase'
 import { lessons, topics } from '../content'
+import { marketStatus } from '../lib/market'
 import type { Auth } from '../lib/auth'
 import { navigate, type Route } from '../lib/hooks'
 
@@ -30,6 +31,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
   const [busy, setBusy] = useState(false)
   const unavailable = auth.status === 'unavailable'
   const [starting, setStarting] = useState(false)
+  const motion = useMotion()
 
   async function tryDemo() {
     setStarting(true); setError('')
@@ -56,13 +58,15 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
 
   const title = admin ? 'Admin sign in' : signup ? 'Create your account' : 'Welcome back'
   const subtitle = admin ? 'For VANTIV administrators. Admin accounts are created by the site owner.'
+    : signup && name.trim() ? `Nice to meet you, ${name.trim().split(/\s+/)[0]}. Your watchlist and progress will be saved here.`
     : signup ? 'It takes a minute. Your watchlist and name are saved to your account.'
     : 'Sign in to see your watchlist, charts and lessons.'
 
   return <div className="login">
+    <LoginTape motion={motion} />
     <aside className="login-aside">
       <div className="login-brand"><Logo /> VANTIV</div>
-      <LoginShowcase />
+      <LoginShowcase motion={motion} />
       <div className="login-foot">
         <span><Lock size={12} /> Passwords hashed, sessions revocable</span>
         <span>{lessons.length} lessons, {topics.length} section tests. General education, not investment advice.</span>
@@ -72,6 +76,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
     <main className="login-main">
       <div className="login-top">
         <div className="login-brand mobile-only"><Logo /> VANTIV</div>
+        <MarketChip />
         <button className="icon-btn" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={onToggleTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
       </div>
 
@@ -94,7 +99,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
 
         {!admin && <div className="demo-start">
           <button type="button" className="btn demo-btn" onClick={() => void tryDemo()} disabled={busy || starting || unavailable} aria-describedby="demo-hint">
-            {starting ? <><span className="spinner" aria-hidden="true" />Setting up your demo…</> : <><CirclePlay size={16} /> Try the demo</>}
+            {starting ? <><span className="spinner" aria-hidden="true" />Setting up your demo…</> : <><CirclePlay size={16} /> Try the demo <ArrowRight className="demo-arrow" size={15} /></>}
           </button>
           <p id="demo-hint" className="form-hint">No sign-up. Opens a sample account with trades, a journal and a watchlist.</p>
           <div className="login-or" aria-hidden="true"><span>or use your email</span></div>
@@ -119,7 +124,8 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
                 aria-invalid={Boolean(error)} aria-describedby={signup ? 'password-hint' : undefined} />
               <button type="button" className="icon-btn" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>
             </span>
-            {signup && <span id="password-hint" className={`form-hint ${password && password.length < 8 ? 'warn' : ''}`}>A short phrase is easier to remember than random symbols.</span>}
+            {signup && <span className={`pass-meter ${password.length >= 8 ? 'ok' : ''}`} aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, password.length / 8)})` }} /></span>}
+            {signup && <span id="password-hint" className={`form-hint ${password && password.length < 8 ? 'warn' : ''}`}>{password.length >= 8 ? <><CircleCheck size={13} /> Long enough.</> : password ? `${8 - password.length} more ${password.length === 7 ? 'character' : 'characters'} to go.` : 'A short phrase is easier to remember than random symbols.'}</span>}
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="btn btn-primary auth-submit" disabled={busy || starting || unavailable || !email || !password || (signup && password.length < 8)}>
@@ -134,6 +140,13 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
       <p className="login-legal">VANTIV is for learning. Prices come from live market data and may be delayed.</p>
     </main>
   </div>
+}
+
+/** Whether the US market is open right now. */
+function MarketChip() {
+  const [market, setMarket] = useState(marketStatus)
+  useEffect(() => { const id = window.setInterval(() => setMarket(marketStatus()), 30_000); return () => window.clearInterval(id) }, [])
+  return <span className={`login-market ${market.open ? 'open' : ''}`}><i aria-hidden="true" /><b>{market.label}</b><span>{market.detail}</span></span>
 }
 
 /** Ask for a reset email, or explain how to get a reset link when email isn't set up. */

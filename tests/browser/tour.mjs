@@ -39,7 +39,7 @@ check('arrow key moves on (paper trading)', (await text('.tour-card h2')) === 'P
 await key('ArrowLeft'); await sleep(700)
 check('arrow key goes back', (await text('.tour-card h2')) === 'Watchlist')
 for (let i = 0; i < 4; i++) { await click(byText('.tour-card button', 'Next')); await sleep(600) }
-check('tools step spotlights the tools menu', (await text('.tour-card h2')) === 'More ways to practise' && await evaluate(`(() => { const s = document.querySelector('.tour-spotlight').getBoundingClientRect(), a = document.querySelector('.sidebar .nav-tools').getBoundingClientRect(); return Math.abs(s.top + 6 - a.top) < 3 })()`))
+check('tools step spotlights the tools menu', (await text('.tour-card h2')) === 'More ways to practice' && await evaluate(`(() => { const s = document.querySelector('.tour-spotlight').getBoundingClientRect(), a = document.querySelector('.sidebar .nav-tools').getBoundingClientRect(); return Math.abs(s.top + 6 - a.top) < 3 })()`))
 await click(byText('.tour-card button', 'Next')); await sleep(600)
 check('search step spotlights the search box', (await text('.tour-card h2')) === 'Search anything')
 await shot('tour-search.png')

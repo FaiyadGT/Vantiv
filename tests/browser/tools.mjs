@@ -50,16 +50,16 @@ check('term tooltip linked for screen readers', await evaluate(`(() => { const b
 await key('Escape'); await sleep(150)
 check('Escape closes the tooltip', !(await evaluate(`!!document.querySelector('.term-tip.open')`)))
 
-// Quiz review: queue two real questions, then practise them early
+// Quiz review: queue two real questions, then practice them early
 await evaluate(`import('/src/lib/review.ts').then(async (m) => { const { quizBank } = await import('/src/content.ts'); const lesson = Object.keys(quizBank)[0]; await m.recordMissed(quizBank[lesson].slice(0, 2)); return true })`).catch((e) => console.log('queue error', e.message))
 r = await api('/api/review'); const rev = JSON.parse(r.body)
 check('missed questions queued', rev.counts.learning === 2 && rev.counts.due === 0, r.body.slice(0, 200))
 await visit('#/learn/review'); await sleep(1000)
 check('review page shows nothing due', (await text('.review-counts'))?.includes('0 due'), await text('.review-counts'))
-const early = await evaluate(`!!${byText('button', 'Practise the next ones early')}`)
-check('practise early offered', early)
+const early = await evaluate(`!!${byText('button', 'Practice the next ones early')}`)
+check('practice early offered', early)
 if (early) {
-  await click(byText('button', 'Practise the next ones early')); await sleep(600)
+  await click(byText('button', 'Practice the next ones early')); await sleep(600)
   check('review question shown', await wait(`!!document.querySelector('.review-quiz')`))
   await click(`document.querySelector('.review-quiz .quiz-option')`); await sleep(800)
   check('review answer gives feedback', await wait(`!!document.querySelector('.review-quiz .quiz-feedback')`))
