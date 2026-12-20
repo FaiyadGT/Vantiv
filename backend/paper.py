@@ -238,9 +238,21 @@ def order_out(order: PaperOrder) -> dict:
         'review', 'mistakes', 'grade', 'reviewed_at')}
 
 
+def gain_today(symbol: str, qty: int, quote: dict, filled: list[PaperOrder]) -> float:
+    """What the shares still held have made since yesterday's close, or since they were bought if that was later."""
+    opened = quote['points'][0][0] if quote.get('points') else 0
+    bought = [o for o in filled if o.symbol == symbol and o.side == 'buy' and o.filled_at
+              and (o.filled_at if o.filled_at.tzinfo else o.filled_at.replace(tzinfo=timezone.utc)).timestamp() >= opened]
+    shares = sum(o.qty for o in bought)
+    new = min(qty, shares)  # sales come out of the older shares first
+    paid = sum(o.qty * (o.fill_price or 0) for o in bought) / shares if shares else 0
+    return (qty - new) * (quote['last'] - quote['prev_close']) + new * (quote['last'] - paid)
+
+
 async def snapshot(user: User, db: AsyncSession, quotes: dict[str, dict] | None = None, settle: bool = True) -> dict:
     account = await account_for(user, db)
-    book = holdings(await filled_orders(user, account, db))
+    filled = await filled_orders(user, account, db)
+    book = holdings(filled)
     quotes = dict(quotes or {})
     need = [s for s in book if s not in quotes]
     errors: dict[str, str] = {}
@@ -250,7 +262,8 @@ async def snapshot(user: User, db: AsyncSession, quotes: dict[str, dict] | None 
     if settle:
         await settle_pending(user, account, db, book, quotes)
         await db.commit()
-        book = holdings(await filled_orders(user, account, db))
+        filled = await filled_orders(user, account, db)
+        book = holdings(filled)
     positions, value, day_change = [], 0.0, 0.0
     for symbol, pos in sorted(book.items()):
         quote = quotes.get(symbol)
@@ -259,7 +272,7 @@ async def snapshot(user: User, db: AsyncSession, quotes: dict[str, dict] | None 
         market_value = pos['qty'] * last
         value += market_value
         if quote:
-            day_change += pos['qty'] * (last - quote['prev_close'])
+            day_change += gain_today(symbol, pos['qty'], quote, filled)
         positions.append({
             'symbol': symbol, 'qty': pos['qty'], 'avg_cost': round(avg, 4), 'last': last, 'market_value': cents(market_value),
             'unrealized_pnl': cents(market_value - pos['cost']), 'unrealized_pct': (last / avg - 1) * 100 if avg else 0,

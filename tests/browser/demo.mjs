@@ -25,6 +25,9 @@ check('the chart ticks by itself', await (async () => { const was = await text('
 const shift = () => evaluate(`getComputedStyle(document.querySelector('.tape-track')).transform`)
 const tape = await shift(); await sleep(400)
 check('the ticker moves', (await shift()) !== tape)
+const drift = () => evaluate(`[...document.querySelectorAll('.login-bg svg')].map(s => getComputedStyle(s).transform).join()`)
+const was = await drift(); await sleep(400)
+check('the background drifts', (await drift()) !== was)
 const price = await text('#show-follow .show-head b')
 await click(byText('.show-picks button', 'AAPL')); await sleep(1200)
 check('picking a symbol changes the chart', (await text('#show-follow .show-head b')).startsWith('$2') && !price.startsWith('$2') && (await text('#show-follow .show-label')) === 'Apple Inc.')
@@ -47,6 +50,8 @@ check('playing the trade out reaches the stop or the target', await wait(`/Stopp
 check('and keeps count', /^1 trade: /.test(await text('#show-practice .show-note') ?? ''), await text('#show-practice .show-note'))
 for (const t of themes) { await setTheme(t); await sleep(500); const v = await runAxe(); check(`axe ${t} finished trade`, v.length === 0, JSON.stringify(v)); await shot(`login-played-${t}.png`) }
 await click(`document.querySelector('.show-pause')`); await sleep(300)
+const still = await drift(); await sleep(400)
+check('pause stops the background', (await drift()) === still)
 check('pause stops all movement', (await text('.show-pause'))?.includes('Play') && await evaluate(`!document.querySelector('.tape.live') && !document.querySelector('.show-now.live') && !document.querySelector('.show-lines i')`))
 await click(byText('.login-tabs button', 'Create account')); await sleep(200)
 await fill('input[autocomplete=name]', 'Sam Lee'); await fill('input[autocomplete=new-password]', 'short'); await sleep(400)
@@ -55,7 +60,7 @@ check('password hint counts down', (await text('#password-hint')) === '3 more ch
 for (const t of themes) { await setTheme(t); await sleep(500); const v = await runAxe(); check(`axe ${t} sign-up`, v.length === 0, JSON.stringify(v)); await shot(`login-signup-${t}.png`) }
 await click(byText('.login-tabs button', 'Sign in')); await sleep(200)
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await send('Page.reload'); await sleep(2000)
-check('reduced motion: the ticker and chart hold still', await evaluate(`!document.querySelector('.tape.live') && !document.querySelector('.show-now.live')`))
+check('reduced motion: the background, ticker and chart hold still', await evaluate(`!document.querySelector('.login-bg.live') && !document.querySelector('.tape.live') && !document.querySelector('.show-now.live')`))
 check('reduced motion: nothing rotates', (await text('.show-pause'))?.includes('Play') && !(await evaluate(`!!document.querySelector('.show-lines i')`)))
 await send('Emulation.setEmulatedMedia', { features: [] })
 

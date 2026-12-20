@@ -52,4 +52,15 @@ check('no drawdown', r['account_drawdown_pct'] == 0 and r['benchmark_drawdown_pc
 check('other benchmark', c.get('/api/paper/performance?benchmark=QQQ').json()['ready'] is False)
 check('bad benchmark falls back', c.get('/api/paper/performance?benchmark=XYZ').json()['benchmark'] == 'SPY')
 check('signed out', TestClient(app).get('/api/paper/performance').status_code == 401)
+
+# "Today" on the paper account: only what happened while the shares were held
+from types import SimpleNamespace as Row
+quote = {'last': 110.0, 'prev_close': 100.0, 'points': [[now.timestamp(), 101.0], [now.timestamp() + 60, 110.0]]}
+buy = lambda qty, price, hours: Row(symbol='AAA', side='buy', qty=qty, fill_price=price, filled_at=now + timedelta(hours=hours))
+check('held since before today: the whole day counts', paper.gain_today('AAA', 10, quote, [buy(10, 90, -48)]) == 100)
+check('bought today: counts from the price paid', paper.gain_today('AAA', 10, quote, [buy(10, 108, 1)]) == 20)
+check('just bought at the latest price: nothing yet', paper.gain_today('AAA', 10, quote, [buy(10, 110, 1)]) == 0)
+check('some of each', paper.gain_today('AAA', 15, quote, [buy(10, 90, -48), buy(5, 108, 1)]) == 110)
+check('older shares sold first', paper.gain_today('AAA', 5, quote, [buy(10, 90, -48), buy(5, 108, 1)]) == 10)
+check('other symbols ignored', paper.gain_today('AAA', 1, quote, [Row(symbol='BBB', side='buy', qty=1, fill_price=1, filled_at=now + timedelta(hours=1))]) == 10)
 finish()

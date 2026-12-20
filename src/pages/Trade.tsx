@@ -96,7 +96,7 @@ export function Trade({ symbol: routeSymbol, watchlist, onWatch, notify, guide, 
       <Tile label="Account value" value={state ? usd(state.account.equity) : undefined} note={state ? `Started with ${usd(state.account.starting_cash, 0)}` : ''} />
       <Tile label="Cash" value={state ? usd(state.account.cash) : undefined} note="Buying power" />
       <Tile label="Total P&L" value={state ? signedUsd(state.account.total_pnl) : undefined} note={state ? signedPct(state.account.total_pnl_pct) : ''} tone={state ? Math.sign(state.account.total_pnl) : 0} />
-      <Tile label="Today" value={state ? signedUsd(state.account.day_pnl) : undefined} note="Open positions vs yesterday’s close" tone={state ? Math.sign(state.account.day_pnl) : 0} />
+      <Tile label="Today" value={state ? signedUsd(state.account.day_pnl) : undefined} note="Open positions, since yesterday’s close or your buy" tone={state ? Math.sign(state.account.day_pnl) : 0} />
       <Tile label="Positions" value={state ? String(state.positions.length) : undefined} note={state ? usd(state.account.positions_value) + ' invested' : ''} />
     </section>
 

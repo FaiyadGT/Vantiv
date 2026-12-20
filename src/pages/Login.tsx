@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Logo } from '../components/Logo'
 import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay, Eye, EyeOff, KeyRound, Lock, Mail, Moon, RefreshCw, ShieldCheck, Sun, User } from 'lucide-react'
+import { LoginBackdrop } from '../components/LoginBackdrop'
 import { LoginShowcase, LoginTape, useMotion } from '../components/LoginShowcase'
 import { lessons, topics } from '../content'
 import { marketStatus } from '../lib/market'
@@ -63,6 +64,7 @@ export function Login({ auth, route, notify, theme, onToggleTheme }: Props) {
     : 'Sign in to see your watchlist, charts and lessons.'
 
   return <div className="login">
+    <LoginBackdrop motion={motion} />
     <LoginTape motion={motion} />
     <aside className="login-aside">
       <div className="login-brand"><Logo /> VANTIV</div>

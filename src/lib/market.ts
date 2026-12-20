@@ -154,14 +154,37 @@ export const fmtPrice = (instrument: Instrument, value: number) => (instrument.k
 export const fmtPct = (pct: number) => `${pct >= 0 ? '+' : '−'}${number(Math.abs(pct))}%`
 export const fmtChange = (instrument: Instrument, change: number) => `${change >= 0 ? '+' : '−'}${instrument.kind === 'stock' ? '$' : ''}${number(Math.abs(change))}`
 
-/** Regular US equity session status. Exchange holidays are not accounted for. */
+// New York Stock Exchange full-day holidays and 1 PM closes. Extend the lists each year.
+const HOLIDAYS = new Set(['2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'])
+const EARLY_CLOSES = new Set(['2026-12-24', '2027-11-26'])
+const etWall = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+
+/** The moment it's `hour`:`minute` in New York on a date, in standard or daylight time. */
+function etMoment(date: string, hour: number, minute: number) {
+  const [y, m, d] = date.split('-').map(Number)
+  const guess = new Date(Date.UTC(y, m - 1, d, hour + 5, minute))
+  return Number(etWall.formatToParts(guess).find((p) => p.type === 'hour')?.value) === hour ? guess : new Date(guess.getTime() - 3_600_000)
+}
+
+/** Whether the US stock market's regular session is on, and when that next changes. */
+export function marketClock(now = new Date()) {
+  const parts = etWall.formatToParts(now), get = (type: string) => parts.find((p) => p.type === type)?.value
+  const today = `${get('year')}-${get('month')}-${get('day')}`
+  for (let ahead = 0; ; ahead++) {
+    const day = new Date(`${today}T12:00:00Z`)
+    day.setUTCDate(day.getUTCDate() + ahead)
+    const date = day.toISOString().slice(0, 10)
+    if (day.getUTCDay() % 6 === 0 || HOLIDAYS.has(date)) continue
+    const early = EARLY_CLOSES.has(date)
+    const opens = etMoment(date, 9, 30), closes = etMoment(date, early ? 13 : 16, 0)
+    if (now < opens) return { open: false, next: opens, ahead, weekday: day.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), early }
+    if (now < closes) return { open: true, next: closes, ahead, weekday: '', early }
+  }
+}
+
+/** The same as a short label and detail. */
 export function marketStatus(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now)
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
-  const weekday = get('weekday')
-  const minutes = Number(get('hour')) * 60 + Number(get('minute'))
-  const weekend = weekday === 'Sat' || weekday === 'Sun'
-  if (!weekend && minutes >= 570 && minutes < 960) return { open: true, label: 'Market open', detail: 'Closes 4:00 PM ET' }
-  if (!weekend && minutes < 570) return { open: false, label: 'Pre-market', detail: 'Opens 9:30 AM ET' }
-  return { open: false, label: 'Market closed', detail: weekend || weekday === 'Fri' ? 'Opens Monday 9:30 AM ET' : 'Opens 9:30 AM ET' }
+  const { open, ahead, weekday, early } = marketClock(now)
+  if (open) return { open, label: 'Market open', detail: `Closes ${early ? '1:00' : '4:00'} PM ET` }
+  return { open, label: ahead === 0 ? 'Pre-market' : 'Market closed', detail: `Opens ${ahead > 1 ? `${weekday} ` : ''}9:30 AM ET` }
 }

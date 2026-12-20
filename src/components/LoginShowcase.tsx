@@ -3,35 +3,13 @@ import { Check, Pause, Play, X } from 'lucide-react'
 import { Sparkline } from './Chart'
 import { quizBank } from '../content'
 import { fmtPct, fmtPrice, indices, quote, series, stocks, type Instrument, type Range } from '../lib/market'
+import { calm, useGlide } from '../lib/motion'
 
 const scenes = [
   { id: 'follow', line: 'Follow the market.' },
   { id: 'learn', line: 'Learn how it works.' },
   { id: 'practice', line: 'Practice without risk.' },
 ] as const
-
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Glides from the last value to the new one, so prices roll instead of jumping. */
-function useGlide(value: number, ms = 600) {
-  const [shown, setShown] = useState(value)
-  const at = useRef(value)
-  useEffect(() => {
-    const from = at.current, began = performance.now()
-    if (from === value) return
-    if (calm()) { at.current = value; setShown(value); return }
-    let frame = 0
-    const step = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - began) / ms))
-      at.current = t === 1 ? value : from + (value - from) * (1 - (1 - t) ** 3)
-      setShown(at.current)
-      if (t < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [value, ms])
-  return shown
-}
 
 /** True while the page is in the foreground and nothing has asked for less motion. */
 export function useMotion() {

@@ -2,6 +2,9 @@ import { ArrowRight, CandlestickChart, Check, Info, Plus, Radio } from 'lucide-r
 import { DEFAULT_LAYOUT, heights, useLayoutIndicators } from '../components/ChartSettings'
 import type { ChartLayout } from '../lib/progress'
 import { PriceChart, Sparkline } from '../components/Chart'
+import { AccountGlance } from '../components/AccountGlance'
+import { MarketPulse } from '../components/MarketPulse'
+import { Rolling } from '../components/Rolling'
 import { News } from '../components/News'
 import { Milestones } from '../components/Milestones'
 import type { QuizRecord } from '../lib/progress'
@@ -9,7 +12,7 @@ import { FreshBadge } from '../components/Fresh'
 import { GuideCard, GuideTip } from '../components/Guide'
 import type { Guide } from '../lib/guide'
 import { fmtChange, fmtPct, fmtPrice, indices, rangeLabel, ranges, stocks, type Range } from '../lib/market'
-import { displayInstrument, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
+import { displayInstrument, freshness, instrumentFor, sourceName, sourceSummary, useQuotes } from '../lib/marketData'
 import { navigate, type WatchItem } from '../lib/hooks'
 import { lessons, topics } from '../content'
 
@@ -48,10 +51,12 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
   const select = (next: string) => navigate('overview', next, { replace: true })
 
   const movers = stocks.flatMap((s) => { const q = day[s.symbol]?.data; return q ? [{ s, q }] : [] }).sort((a, b) => Math.abs(b.q.pct) - Math.abs(a.q.pct)).slice(0, 5)
+  const biggest = Math.max(0.01, ...movers.map(({ q }) => Math.abs(q.pct)))
+  const moved = stocks.flatMap((s) => day[s.symbol]?.data ?? []), rising = moved.filter((q) => q.pct > 0).length, falling = moved.filter((q) => q.pct < 0).length
   const nextLesson = lessons.find((lesson) => !completed.includes(lesson.id))
   const progress = Math.round((completed.length / lessons.length) * 100)
 
-  return <div className="page">
+  return <div className="page home">
     <header className="page-head">
       <div>
         <h1>{greeting()}{displayName ? `, ${displayName}` : ''}</h1>
@@ -59,6 +64,8 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
           {summary && <span className={`sample-note ${summary.live ? 'live' : ''}`} title={summary.detail}>{summary.live ? <Radio size={13} /> : <Info size={13} />} {summary.text}</span>}</p>
       </div>
     </header>
+
+    <MarketPulse symbols={daySymbols} day={day} onSelect={select} />
 
     <GuideCard guide={guide} onAddTicker={onOpenAdd} />
 
@@ -68,11 +75,13 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
         const selected = index.symbol === instrument.symbol
         return <button key={index.symbol} aria-pressed={selected} className={`index-cell ${selected ? 'selected' : ''}`} onClick={() => select(index.symbol)}>
           <span className="index-name">{index.name}{q?.proxy && <small> via {q.proxy}</small>}</span>
-          <span className="index-value">{q ? fmtPrice(displayInstrument(index, q), q.last) : '—'}</span>
+          <span className="index-value">{q ? <Rolling value={q.last} from={q.first} format={(v) => fmtPrice(displayInstrument(index, q), v)} /> : '—'}</span>
           {q ? <span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span> : <span className="delta muted">{day[index.symbol]?.status === 'error' ? 'Unavailable' : 'Loading…'}</span>}
         </button>
       })}
     </div>
+
+    <AccountGlance />
 
     <div className="grid-main">
       <section className="card chart-card">
@@ -80,7 +89,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
           <div>
             <h2 className="chart-title">{data?.name && !listed?.name && instrument.name === instrument.symbol ? data.name : instrument.name} <span>{instrument.symbol}</span></h2>
             {data ? <div className="chart-price">
-              <strong>{fmtPrice(shown, data.last)}</strong>
+              <strong><Rolling key={`${instrument.symbol}-${range}`} value={data.last} from={data.first} format={(v) => fmtPrice(shown, v)} /></strong>
               <span className={`delta ${data.up ? 'up' : 'down'}`}>{fmtChange(shown, data.change)} ({fmtPct(data.pct)})</span>
               <span className="muted">{range === '1D' ? 'today' : rangeLabel[range]} · {data.proxy ? `via ${data.proxy} · ` : ''}{sourceName[data.source]}</span>
               <FreshBadge entry={day[instrument.symbol]} />
@@ -100,7 +109,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
         <GuideTip guide={guide} step="chart" onDone={guide.markChart} />
         {data && layout && (layout.sma20 || layout.sma50 || layout.rsi) && <p className="chart-layout-note muted small">Showing your default chart layout. <a href={`#/trade/${instrument.symbol}`}>Change it on the paper trading chart</a>.</p>}
         {layout?.rsi && ind.rsi !== null && <p className="muted small">RSI(14, {ind.unit}) <b>{ind.rsi.toFixed(0)}</b></p>}
-        {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} overlays={ind.overlays} height={layout ? heights[layout.size] : undefined} />
+        {data ? <PriceChart points={data.points} format={(v) => fmtPrice(shown, v)} label={instrument.name} drawKey={`${instrument.symbol}-${range}`} live={freshness(day[instrument.symbol]).state === 'live'} overlays={ind.overlays} height={layout ? heights[layout.size] : undefined} />
           : <div className={`chart-empty ${chart?.status === 'error' ? '' : 'loading'}`}>{chart?.status === 'error' ? `No price data for ${instrument.symbol}.` : ''}</div>}
         <News symbol={data?.proxy ?? instrument.symbol} count={4} title="In the news" />
       </section>
@@ -120,7 +129,7 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
               return <li key={item.symbol}>
                 <button className={`quote-row ${item.symbol === instrument.symbol ? 'selected' : ''}`} onClick={() => select(item.symbol)} title={`Show ${item.symbol} chart`}>
                   <span className="quote-id"><b>{item.symbol}</b><small>{item.name || q?.name || '—'}</small></span>
-                  {q ? <><Sparkline points={q.points} width={56} height={22} /><span className="quote-num"><span>{fmtPrice(inst, q.last)}</span><span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span></span></>
+                  {q ? <><Sparkline points={q.points} width={56} height={22} /><span className="quote-num"><span><Rolling value={q.last} from={q.first} format={(v) => fmtPrice(inst, v)} /></span><span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span></span></>
                     : <span className="quote-num muted">{entry?.status === 'error' ? 'No data' : '…'}</span>}
                 </button>
               </li>
@@ -133,11 +142,13 @@ export function Overview({ symbol, watchlist, loading, completed, displayName, o
     <div className="grid-half">
       <section className="card">
         <div className="card-head"><h2>Biggest moves today</h2><span className="muted small">Among {stocks.length} large caps</span></div>
+        {moved.length > 0 && <div className="breadth"><span className="delta up">{rising} up</span><div aria-hidden="true"><i className="up" style={{ flexGrow: rising }} /><i className="down" style={{ flexGrow: falling }} /></div><span className="delta down">{falling} down</span></div>}
         <table className="table compact">
           <tbody>
             {movers.length === 0 && <tr><td className="muted">Loading prices…</td></tr>}
             {movers.map(({ s, q }) => <tr key={s.symbol}>
               <td><button className="link-cell" onClick={() => select(s.symbol)}><b>{s.symbol}</b> <span className="muted">{s.name}</span></button></td>
+              <td className="move-cell" aria-hidden="true"><i className={q.up ? 'up' : 'down'} style={{ width: `${(Math.abs(q.pct) / biggest) * 100}%` }} /></td>
               <td className="num">{fmtPrice(s, q.last)}</td>
               <td className="num"><span className={`delta ${q.up ? 'up' : 'down'}`}>{fmtPct(q.pct)}</span></td>
               <td className="num action">{watched.has(s.symbol)

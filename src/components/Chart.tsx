@@ -37,10 +37,14 @@ export function describeSeries(points: Point[], format: (v: number) => string) {
   return `From ${format(first)} (${points[0].label}) to ${format(last)} (${points[points.length - 1].label}), ${pct >= 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(2)}%. High ${format(hi)}, low ${format(lo)}.`
 }
 
-export function PriceChart({ points, format, height = 260, label, overlays = [], markers = [], levels = [], table = true, name }: {
+export function PriceChart({ points, format, height = 260, label, overlays = [], markers = [], levels = [], table = true, name, drawKey, live = false }: {
   points: Point[]; format: (v: number) => string; height?: number; label: string; overlays?: Overlay[]; markers?: Marker[]; levels?: Level[]; table?: boolean
   /** What the main line shows, when it isn't a price (named in the legend, tooltip and table). */
   name?: string
+  /** When given, the line draws itself in, again whenever this changes (the symbol and range, say). */
+  drawKey?: string
+  /** Pulses the last point. Only for prices that are current. */
+  live?: boolean
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
@@ -117,9 +121,12 @@ export function PriceChart({ points, format, height = 260, label, overlays = [],
         <text className="chart-axis" x={geo.plotW + 10} y={geo.y(t)} dy="0.32em">{t.toLocaleString('en-US', { minimumFractionDigits: geo.digits, maximumFractionDigits: geo.digits })}</text>
       </g>)}
       <line className="chart-baseline" x1={0} x2={geo.plotW} y1={geo.y(points[0].v)} y2={geo.y(points[0].v)} />
-      <path className={`chart-area ${up ? 'up' : 'down'}`} d={geo.area} />
-      <path className={`chart-line ${up ? 'up' : 'down'}`} d={geo.line} />
-      {geo.extra.map((d, i) => <path key={overlays[i].name} className={`chart-overlay o${i}`} d={d} />)}
+      <g key={drawKey} className={drawKey ? 'chart-draw' : undefined}>
+        <path className={`chart-area ${up ? 'up' : 'down'}`} d={geo.area} />
+        <path className={`chart-line ${up ? 'up' : 'down'}`} d={geo.line} />
+        {geo.extra.map((d, i) => <path key={overlays[i].name} className={`chart-overlay o${i}`} d={d} />)}
+      </g>
+      {live && <g className={`chart-live ${up ? 'up' : 'down'}`}><circle className="ring" cx={geo.plotW} cy={geo.y(points[points.length - 1].v)} r={4} /><circle cx={geo.plotW} cy={geo.y(points[points.length - 1].v)} r={4} /></g>}
       {levels.map((l) => <g key={l.kind + l.v} className={`chart-level ${l.kind}`}>
         <line x1={0} x2={geo.plotW} y1={geo.y(l.v)} y2={geo.y(l.v)} />
         <text x={geo.plotW - 6} y={geo.y(l.v) - 5} textAnchor="end">{l.label} {format(l.v)}</text>

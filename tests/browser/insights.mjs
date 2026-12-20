@@ -98,7 +98,7 @@ await evaluate(`localStorage.setItem('vantiv-theme', JSON.stringify('light'))`)
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
 for (const [hash, file] of [['#/overview', 'm-overview.png'], ['#/trade/AAPL', 'm-trade.png'], ['#/journal', 'm-journal.png'], ['#/learn/capital-gains', 'm-learn.png'], ['#/settings', 'm-settings.png'], ['#/watchlist', 'm-watch.png']]) {
   await go(hash); await sleep(1200)
-  const over = await evaluate(`(() => { const w = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > w + 1 && !e.closest('.table-scroll, .chart-table, .index-strip, .chips') }).slice(0, 5).map(e => e.tagName + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().right)) })()`)
+  const over = await evaluate(`(() => { const w = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > w + 1 && !e.closest('.table-scroll, .chart-table, .index-strip, .tape-window, .chips') }).slice(0, 5).map(e => e.tagName + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().right)) })()`)
   check(`no sideways overflow ${hash}`, over.length === 0, JSON.stringify(over))
   await shot(file); await fullShot('full-' + file)
 }
